@@ -96,6 +96,21 @@ Environment variables: `DATABASE_URL` (PostgreSQL), `PGLITE_DATA_DIR`
 (embedded database folder), `APP_TIME_ZONE` (business time zone used to turn
 timestamps into days on the server, default `Africa/Casablanca`).
 
+## Deploying on a server
+
+`deploy/` runs the app on an Ubuntu/Debian server with Docker: PostgreSQL, the
+app, and Caddy in front for HTTPS (automatic certificate) and a login on every
+page. On the server, from a clone of this repository:
+
+```bash
+bash deploy/install.sh   # asks for the domain, login and password; installs Docker if needed
+bash deploy/update.sh    # later: pull the latest code and restart
+```
+
+The domain must point to the server (DNS `A` record) before the first start.
+The database is dumped every night to `deploy/backups/` (30 days kept);
+`deploy/.env` holds the generated passwords and is never committed.
+
 ## Architecture
 
 | Layer | Choice |

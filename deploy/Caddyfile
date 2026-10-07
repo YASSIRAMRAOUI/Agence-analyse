@@ -1,0 +1,9 @@
+# HTTPS certificate is obtained automatically for {$DOMAIN}.
+# Every page and API call requires the login defined in deploy/.env.
+{$DOMAIN} {
+	encode zstd gzip
+	basic_auth {
+		{$AUTH_USER} {$AUTH_HASH}
+	}
+	reverse_proxy app:3000
+}

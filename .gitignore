@@ -46,3 +46,6 @@ next-env.d.ts
 # local data: embedded database and real report exports (contain customer data)
 /data/
 /samples/
+
+# server backups
+/deploy/backups/
