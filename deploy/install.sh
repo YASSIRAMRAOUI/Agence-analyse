@@ -10,6 +10,19 @@ if ! command -v docker >/dev/null 2>&1; then
   curl -fsSL https://get.docker.com | sh
 fi
 
+# Some server images ship Docker without the Compose plugin.
+if ! docker compose version >/dev/null 2>&1; then
+  echo "== Installation de Docker Compose"
+  apt-get update -qq || true
+  if ! { apt-get install -y -qq docker-compose-v2 || apt-get install -y -qq docker-compose-plugin; } >/dev/null 2>&1; then
+    mkdir -p /usr/local/lib/docker/cli-plugins
+    curl -fsSL "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-$(uname -m)" \
+      -o /usr/local/lib/docker/cli-plugins/docker-compose
+    chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+  fi
+  docker compose version
+fi
+
 if [ ! -f .env ]; then
   echo "== Configuration"
   read -rp "Nom de domaine (ex. agence.yassir-amraoui.com) : " DOMAIN
