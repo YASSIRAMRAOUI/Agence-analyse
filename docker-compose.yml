@@ -1,0 +1,23 @@
+# Optional PostgreSQL server for durable / shared use.
+#   docker compose up -d
+#   then set DATABASE_URL=postgres://agenc:agenc@localhost:5432/agenc in .env.local
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agenc
+      POSTGRES_PASSWORD: agenc
+      POSTGRES_DB: agenc
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agenc -d agenc"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

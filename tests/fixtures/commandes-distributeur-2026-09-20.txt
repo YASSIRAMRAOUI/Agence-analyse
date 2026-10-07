@@ -1,0 +1,178 @@
+Loading
+× <#>Sorry to interrupt
+CSS Error
+Refresh <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+report/00O4K000003jXwIUAU/commandes-distributeur-aujourdhui?
+nocache=https%3A%2F%2Finwi-
+b2c.my.site.com%2FSuperviseurCommercial%2Fs%2Freport%2F00O4K000003jXwIUAU%2Fcommandes-distributeur-aujourdhui%3FqueryScope%3Deverything>
+Aller à la navigation <javascript:void(0);>Aller au contenu principal
+<javascript:void(0);>
+Basculer le menu
+Logo SuperviseurCommercial. Liens vers la page d’accueil.
+<javascript:void(0);>
+Fermer <javascript:void(0);>
+Search...
+Rechercher
+
+RechercherFermer
+
+Search...
+Chargement
+Don’t see it?Ask the community <javascript:void(0);>
+Search...
+Fin de la boîte de dialogue de recherche
+
+0
+Notifications
+Prenom Nom Demo<javascript:void(0);>
+
+  * Home <javascript:void(0);>
+  * My Profile <javascript:void(0);>
+  * My Account <javascript:void(0);>
+  * Logout <javascript:void(0);>
+
+  * Accueil <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/>
+  * Utilisateurs <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+    contact/Contact/00B4K000005w42OUAQ>
+  * Agences <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+    account/Account/Default>
+  * Rapports <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+    report/Report/Recent>
+  *
+    Plus
+
+Chargement...
+Rapport
+
+
+  Commandes Distributeur Aujourd'hui
+
+Basculer le graphique
+
+Filtres
+
+Actualiser
+
+Paramètres
+
+  *
+    Nombre total d'enregistrements
+    7
+  *
+    Total : Avec portabilité
+    0
+  *
+    Total : Total Montant
+    MAD 743,00
+
+
+    Sans titre
+
+Modifier le graphique
+
+Activer l'équivalent de tableau pour les utilisateurs de lecteurs d'écran
+
+Numéro de commande	Souscription: ICC	Souscription: Numéro de la ligne	
+Compte Client: Compte Client	Type de la commande	Avec portabilité	
+Partenaire: Compte Client	Offre	Offre Souscription	InwiB2C_Type_Offer	
+Souscription: Type de l'offre	Statut	Date de début de la commande	Mode
+de paiement	Code de transaction	Total Montant	Créé par	Type de migration
+31000001 <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/801000000000001AAA>	892120000000000011	212600000001	ABDERRAHIM
+TAZIRI <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/001000000000C01AAA>	Migration	faux	Agences CPD06I1101 CPD06I1101
+IWACO IVORY <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/001000000000A01AAA>	Forfait FLEXI 49dh 11GO+1H	Forfait FLEXI 49dh
+11GO+1H	Cameleon	Postpayée	Activée	20/09/2026	-	-	MAD 49,00	YOUSSEF
+HAMDAN	Migration Prépayé Postpayé
+31000002 <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/801000000000002AAA>	892120000000000022	212700000002	SOUFIAN BAKRI
+<https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/001000000000C02AAA>	Migration	faux	Agences CPD06B0202 PDV IWACO
+B0202 <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/001000000000A02AAA>	Forfait FLEXI 49dh 11GO+1H	Forfait FLEXI 49dh
+11GO+1H	Cameleon	Postpayée	Activée	20/09/2026	-	-	MAD 49,00	SALMA El-
+hadi	Migration Prépayé Postpayé Avec Identification
+31000003 <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/801000000000003AAA>	892120000000000033	212700000003	ALI
+BENJELLOUN <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/001000000000C03AAA>	Migration	faux	Agences CPD06B0303 PDV iwaco
+CPD06B0303 <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/001000000000A03AAA>	Forfait FLEXI 49dh RS	Forfait FLEXI 49dh RS	
+Cameleon	Postpayée	Activée	20/09/2026	-	-	MAD 49,00	HAJAR LOUDIY	
+Migration Prépayé Postpayé
+31000004 <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/801000000000004AAA>	892120000000000044	212700000004	SAID EL
+KADIRI <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/001000000000C04AAA>	Migration	faux	Agences CPD06G0404 CPD06G0404
+BENSAID, KHALID <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/001000000000A04AAA>	Offre FTTH 20 Mbps	Idar Duo 199 dhs	FTTH	
+Postpayée	Activation	20/09/2026	-	-	MAD 249,00	SANAA BELKHAYATI	
+Migration Idar vers FTTH
+31000005 <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/801000000000005AAA>	892120000000000055	212700000005	HAMZAH EL
+OUAZZANI <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/001000000000C05AAA>	Acquisition	faux	Agences CPD06B1505 Corner
+Shop Iwaco CPD06B1505 <https://inwi-b2c.my.site.com/
+SuperviseurCommercial/s/detail/001000000000A05AAA>	Forfait FLEXI 49dh
+RS	Forfait FLEXI 49dh RS	Cameleon	Postpayée	Activation	20/09/2026	-	-	
+MAD 49,00	ANOUAR ZEROUAL	-
+31000006 <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/801000000000006AAA>	892120000000000066	212600000006	ABDELAZIZ EL
+MRABETI <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/001000000000C06AAA>	Acquisition	faux	Agences CPD06S0606
+CPD06S0606 PDV Iwaco S0606 <https://inwi-b2c.my.site.com/
+SuperviseurCommercial/s/detail/001000000000A06AAA>	Idar Duo 249 dhs	Idar
+Duo 249 dhs	idar duo	Postpayée	Activée	20/09/2026	-	-	MAD 249,00	ISMAIL
+DAOUD	-
+31000007 <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/801000000000007AAA>	892120000000000077	212600000007	NABIL
+BOUSSAOUD <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/001000000000C07AAA>	Acquisition	faux	Agences CPD06B0303 PDV iwaco
+CPD06B0303 <https://inwi-b2c.my.site.com/SuperviseurCommercial/s/
+detail/001000000000A03AAA>	Forfait FLEXI 49dh 11GO+1H	Forfait FLEXI 49dh
+11GO+1H	Cameleon	Postpayée	Activée	20/09/2026	-	-	MAD 49,00	HAJAR LOUDIY	-
+total général(7 enregistrements)					0										MAD 743,00		
+
+Annuler
+
+
+    Filtres
+
+AppliquerFermer <javascript:void(0);>
+
+  *
+    Montrez-moi 
+    Toutes les commandes
+     <javascript:void(0);>
+  *
+    Date de début de la commande 
+    Aujourd'hui(20 sept. 2026 - 20 sept. 2026)
+     <javascript:void(0);>
+
+
+      Filtres verrouillés
+
+  *
+    Statut égal à Activation, Activée
+  *
+    Canal égal à Point de vente
+  *
+    Type de la commande égal à Acquisition, Migration
+  *
+    Is Report Visible égal à Vrai
+  *
+    Souscription: Statut égal à Active
+
+
+    Fil
+
+Fermer
+
+<javascript:void(0);>
+Chargement
+Notifications
+Rapport: Commandes Distributeur Aujourd'hui
+
+Close tooltip
+Close tooltip

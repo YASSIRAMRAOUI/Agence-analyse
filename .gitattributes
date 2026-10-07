@@ -1,0 +1,4 @@
+# LF line endings in the repository and in checkouts, Windows included.
+* text=auto eol=lf
+# Report fixtures must stay byte-exact (tabs, soft wraps, line endings).
+tests/fixtures/** -text
