@@ -107,6 +107,12 @@ bash deploy/install.sh   # asks for the domain, login and password; installs Doc
 bash deploy/update.sh    # later: pull the latest code and restart
 ```
 
+On a server that already runs **k3s** (its Traefik owns ports 80/443), use
+`bash deploy/k3s/install.sh` and `bash deploy/k3s/update.sh` instead: the app
+and its PostgreSQL run in the `agence-analyse` namespace, the cluster's Traefik
+serves the domain behind the same login, and cert-manager issues the
+certificate (the first ClusterIssuer whose name contains "prod", or `ISSUER=…`).
+
 The domain must point to the server (DNS `A` record) before the first start.
 The database is dumped every night to `deploy/backups/` (30 days kept);
 `deploy/.env` holds the generated passwords and is never committed.

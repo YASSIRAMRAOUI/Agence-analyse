@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
-# First installation on an Ubuntu/Debian server, run as root from the cloned repository:
-#   bash deploy/install.sh
+# First installation on an Ubuntu/Debian server with Docker only, run as root
+# from the cloned repository:   bash deploy/install.sh
+# Servers running k3s use deploy/k3s/install.sh instead.
 # Safe to run again: it keeps an existing deploy/.env.
 set -euo pipefail
 cd "$(dirname "$0")"
+
+if systemctl is-active --quiet k3s 2>/dev/null; then
+  echo "Ce serveur utilise k3s (Traefik occupe les ports 80/443) : lancez plutôt  bash deploy/k3s/install.sh"
+  exit 1
+fi
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "== Installation de Docker"
@@ -23,26 +29,7 @@ if ! docker compose version >/dev/null 2>&1; then
   docker compose version
 fi
 
-if [ ! -f .env ]; then
-  echo "== Configuration"
-  read -rp "Nom de domaine (ex. agence.yassir-amraoui.com) : " DOMAIN
-  read -rp "Identifiant pour se connecter au site : " AUTH_USER
-  while true; do
-    read -rsp "Mot de passe (12 caractères minimum) : " AUTH_PASSWORD; echo
-    read -rsp "Confirmez le mot de passe : " AUTH_CONFIRM; echo
-    if [ "$AUTH_PASSWORD" = "$AUTH_CONFIRM" ] && [ "${#AUTH_PASSWORD}" -ge 12 ]; then break; fi
-    echo "Les mots de passe diffèrent ou sont trop courts, recommencez."
-  done
-  AUTH_HASH=$(docker run --rm caddy:2-alpine caddy hash-password --plaintext "$AUTH_PASSWORD")
-  umask 077
-  cat > .env <<EOF
-DOMAIN=$DOMAIN
-AUTH_USER=$AUTH_USER
-AUTH_HASH='$AUTH_HASH'
-POSTGRES_PASSWORD=$(openssl rand -hex 24)
-EOF
-  echo "Configuration enregistrée dans deploy/.env"
-fi
+bash configure.sh
 
 if command -v ufw >/dev/null 2>&1; then
   echo "== Pare-feu : SSH, HTTP et HTTPS uniquement"
