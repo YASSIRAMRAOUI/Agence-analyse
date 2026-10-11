@@ -9,8 +9,11 @@ export const APP_TIME_ZONE = process.env.APP_TIME_ZONE || "Africa/Casablanca";
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86_400_000;
 
+/** True for a real calendar day written YYYY-MM-DD ("2026-13-01" and "2026-02-30" are not). */
 export function isIsoDate(value: unknown): value is string {
-  return typeof value === "string" && ISO_RE.test(value) && toIso(parseIso(value)) === value;
+  if (typeof value !== "string" || !ISO_RE.test(value)) return false;
+  const date = parseIso(value);
+  return !Number.isNaN(date.getTime()) && toIso(date) === value;
 }
 
 /** Midnight UTC of an ISO date; only use with UTC getters/formatters. */
@@ -29,17 +32,6 @@ export function localIsoDate(date: Date, timeZone = APP_TIME_ZONE): string {
 
 export function addDays(iso: string, days: number): string {
   return toIso(new Date(parseIso(iso).getTime() + days * DAY_MS));
-}
-
-/** Number of days from `from` to `to` (0 when equal). */
-export function daysBetween(from: string, to: string): number {
-  return Math.round((parseIso(to).getTime() - parseIso(from).getTime()) / DAY_MS);
-}
-
-export function eachDay(from: string, to: string): string[] {
-  const days: string[] = [];
-  for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
-  return days;
 }
 
 export function startOfMonth(iso: string): string {
@@ -65,13 +57,3 @@ export interface DateRange {
   to: string;
 }
 
-/** The period of the same length immediately before `range`. */
-export function previousPeriod(range: DateRange): DateRange {
-  const length = daysBetween(range.from, range.to) + 1;
-  const to = addDays(range.from, -1);
-  return { from: addDays(to, -(length - 1)), to };
-}
-
-export function rangeLength(range: DateRange): number {
-  return daysBetween(range.from, range.to) + 1;
-}

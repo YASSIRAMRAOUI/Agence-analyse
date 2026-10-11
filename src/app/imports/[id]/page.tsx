@@ -12,14 +12,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { getRequestDb } from "@/db/request";
 import { DeleteImportButton } from "@/features/imports/components/delete-import-button";
 import { ImportEffect } from "@/features/imports/components/import-effect";
-import { getAgencyResolver } from "@/features/agencies/queries";
 import { OrderReportTable } from "@/features/orders/components/order-report-table";
 import { rowsFromRecords } from "@/features/orders/report-rows";
 import { getImportDetail } from "@/features/imports/queries";
 import { DATASET_LABELS } from "@/features/imports/service";
 import { formatMoney, formatNumber, formatRange } from "@/lib/format";
 
-export const metadata: Metadata = { title: "Import" };
+export const metadata: Metadata = { title: "Rapport quotidien" };
 
 export default function ImportPage({ params }: PageProps<"/imports/[id]">) {
   return (
@@ -36,7 +35,6 @@ async function ImportDetail({ params }: { params: Promise<{ id: string }> }) {
   const db = await getRequestDb();
   const detail = await getImportDetail(db, importId);
   if (!detail) notFound();
-  const agencyIdOf = await getAgencyResolver(db);
 
   const label = detail.fileName ?? "Texte collé";
   const failed = detail.checks.filter((c) => !c.ok);
@@ -53,7 +51,7 @@ async function ImportDetail({ params }: { params: Promise<{ id: string }> }) {
           <>
             <Button asChild size="sm" variant="ghost">
               <Link href="/imports">
-                <ArrowLeft data-icon="inline-start" /> Imports
+                <ArrowLeft data-icon="inline-start" /> Rapport quotidien
               </Link>
             </Button>
             <Button asChild size="sm" variant="outline">
@@ -156,7 +154,7 @@ async function ImportDetail({ params }: { params: Promise<{ id: string }> }) {
         </CardHeader>
         <CardContent>
           <OrderReportTable
-            rows={rowsFromRecords(detail.records, agencyIdOf)}
+            rows={rowsFromRecords(detail.records)}
             exportName={`import_${detail.id}_${detail.periodStart}`}
             emptyMessage="Ce fichier ne contenait aucune commande."
           />

@@ -8,15 +8,12 @@ import { ImportHistoryTable } from "@/features/imports/components/import-history
 import { ImportUploader } from "@/features/imports/components/import-uploader";
 import { listImports } from "@/features/imports/queries";
 
-export const metadata: Metadata = { title: "Imports" };
+export const metadata: Metadata = { title: "Rapport quotidien" };
 
 export default function ImportsPage() {
   return (
     <>
-      <PageHeader
-        title="Imports"
-        description="Ajoutez l'export du jour et retrouvez l'historique de tous les fichiers importés."
-      />
+      <PageHeader title="Rapport quotidien" description="Importez le rapport du jour ; l'historique garde tous les fichiers." />
       <ImportUploader />
       <Card>
         <CardHeader>

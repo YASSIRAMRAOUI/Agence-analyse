@@ -1,9 +1,18 @@
 # Agence Analyse
 
-Web platform to follow the daily activity of points of sale (agences) from the
-Salesforce report **« Commandes Distributeur »**. Each day you upload the report
-export (`.txt`); the platform checks it, stores it with its history, and shows
-progress per day, per agency and per seller.
+Web platform for a supervisor to follow the sales of their points of sale
+(agences) and of the people who work there (utilisateurs, "CDC"). It has two
+inputs:
+
+- the **daily report** « Commandes Distributeur » exported from Salesforce
+  (`.txt`), uploaded every day: it is checked and stored with its history;
+- the **monthly objectives** (an Excel workbook), uploaded once a month, also
+  with their history.
+
+The agencies, their users and the forfaits (the offers that are sold) are
+stored in the database and edited in the app. From all this the dashboard
+shows what each agency did each day and each week, by forfait, and how the
+month stands against its objectives.
 
 The interface is in French; code and documentation are in English.
 
@@ -16,10 +25,10 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000, go to **Imports** and drop the day's export. No
-database to install: an embedded PostgreSQL (PGlite) is created in `./data/`
-on first use. The first page load after starting the server takes a few
-seconds while it starts.
+Open http://localhost:3000. No database to install: an embedded PostgreSQL
+(PGlite) is created in `./data/` on first use, with the agencies and the
+forfaits list already in it (see *Reference data*). The first page load after
+starting the server takes a few seconds while it starts.
 
 ## Daily workflow
 
@@ -27,7 +36,7 @@ seconds while it starts.
 2. In **Firefox**: *Fichier ▸ Enregistrer sous…* and choose the type
    **« Fichiers texte »**. (Alternative: select the whole page with Ctrl+A,
    copy it, and paste it into the **Coller le texte** tab.)
-3. In the app, **Imports ▸ Fichiers**: drop the file. It is analysed first:
+3. In the app, **Rapport quotidien ▸ Fichiers**: drop the file. It is analysed first:
    - the rows found are compared with the totals printed in the report
      (number of records, *Total Montant*, *Avec portabilité*);
    - the preview shows what the import will change (new, updated, removed orders);
@@ -44,22 +53,69 @@ Rules worth knowing:
   export time is the file's modification time.
 - **A day without an export is "no data", not "zero orders"**: charts show a
   gap and averages only use days that have data.
-- Deleting an import (Imports ▸ the file ▸ *Supprimer l'import*) recomputes the
-  orders from the remaining imports. Agency details are never touched.
+- Deleting an import (Rapport quotidien ▸ the file ▸ *Supprimer l'import*)
+  recomputes the orders from the remaining imports.
 - The original file of every import is kept and can be downloaded again.
 
-## What you can see
+## Tabs
 
 | Tab | Content |
 | --- | --- |
-| **Tableau de bord** | The day's orders, amount, active agencies and sellers, pending activations, each compared with the previous day and the 7-day average; 30-day chart; ranking of the day's agencies; alerts (agencies active recently but silent today, agencies without orders for 7+ days, first orders, pending activations); offers; month to date vs last month. |
-| **Agences** | One row per agency over any period (presets or custom dates): orders and change vs the previous period, daily trend, acquisitions/migrations, amount, active days, last order, monthly target. Click an agency for its page: KPIs, daily chart, offers, sellers, orders, and its editable **fiche** (zone, city, manager, phone, monthly target, notes, followed or not). |
-| **Vendeurs** | The same per seller (the report's *Créé par*), with the agencies they sell for. |
-| **Commandes** | Every order with filters (period, type, status, offer family, agency, seller) and search. |
-| **Imports** | Upload, preview, history, checks and original files. |
+| **Tableau de bord** | One month, optionally one forfait: sales of the month, of the last day and of the week; sales per day or per week by agency (chart); sales per agency by forfait (chart); the detail table agency → user, by forfait, by day or by week; beside it a donut by forfait for all the agencies or the one chosen, listing each forfait's désignations with their exact figures; and, when the month has objectives, realised / objective and the projected rate per agency and user (the main objectives, or all of them). Every table downloads as an Excel file. |
+| **Agences** | My agencies only: name, number of users, sales by forfait over any period (presets or custom dates, one forfait or all). Click an agency to see the users who work there and what each sold; add, edit or remove an agency; associate or remove a user. |
+| **Utilisateurs** | The users, their login and their agency: add, edit, merge (two spellings of the same person), delete. |
+| **Forfaits** | The list « Désignation · Offre · Forfait »: add, edit, delete; offers sold but missing from the list are shown to be added. |
+| **Objectifs** | Upload of the monthly objectives workbook (preview first), the objectives in force for a month, and the history of uploads. |
+| **Rapport quotidien** | Upload, preview, history, checks and original files of the daily report. |
 
-Every table can be sorted, searched, its columns chosen, and exported to CSV
-(opens in Excel). Every chart has a table view.
+Rules worth knowing:
+
+- **My agencies.** Reports list every agency of the distributor and stay
+  complete in the database, but every figure is restricted to the agencies of
+  the **Agences** tab. Removing an agency there only stops following it.
+- **A sale** is an order whose « Offre » is in the forfaits list, except the
+  migrations that are not sales (postpaid to postpaid or prepaid, FTTH to
+  ADSL, 5G to 4G). An offer missing from the list is counted nowhere until it
+  is added in **Forfaits**.
+- **Dashboard offers.** Prépayé and Service stay in the forfaits list so that
+  their orders are recognised, but the dashboard neither shows nor counts
+  them (`SIDE_OFFERS` in `src/features/dashboard/view.ts`).
+- **Who sold what.** An agency counts the orders made at its point of sale
+  (the POS code of the order), whoever sold. Against objectives, a user counts
+  all their orders, wherever they were made.
+- **Users and report names.** The report names people by their Salesforce
+  display name (« Créé par »). A user is recognised when the report writes the
+  same words in another order; otherwise merge the two lines in
+  **Utilisateurs**. Someone who sold at one of my agencies without being a
+  user yet appears there without agency.
+- **Objectives workbook.** One sheet with a header row `PDV` (and optionally
+  `Code POS`), `Nom & Prénom`, `LOGIN`, then one column per objective
+  (`PSP V`, `I-DAR`, `FTTH`…). Lines of other agencies are ignored; a user
+  the app does not know yet is created in their agency. The latest upload of a
+  month is the one in force; deleting it brings the previous one back.
+- **Counting against objectives.** Each objective column counts the sales of
+  the offer of the same name; the known columns have their rule in
+  `src/features/objectives/defaults.ts` (FLEXI is PSP at the forfait 49, HOME
+  is I-DAR + 5G + FTTH + ADSL…).
+- **Pace.** Working days are Monday to Saturday. With sales known up to a
+  day: *temps écoulé* = worked days ÷ working days of the month,
+  *atterrissage* = realised ÷ temps écoulé, *TRO prévu* = atterrissage ÷
+  objective.
+
+## Reference data
+
+A new database starts with the agencies and the forfaits list of
+`src/db/seed-data.ts`. Each part is loaded once: what is changed or deleted in
+the app afterwards never comes back. Users are personal data and are not in the
+code: when `data/seed/utilisateurs.json` exists (git-ignored), it is loaded the
+same way:
+
+```json
+[{ "agence": "ATLAS", "nom": "NOM PRÉNOM", "login": "p.nom@exemple" }]
+```
+
+Otherwise users are added in **Utilisateurs**, or created by the first
+objectives upload.
 
 ## Data storage
 
@@ -76,9 +132,9 @@ Every table can be sorted, searched, its columns chosen, and exported to CSV
 
   Migrations are applied automatically when the app starts using the database.
 
-`./data/` and `./samples/` are ignored by git: exports contain customer names
-and phone numbers. **There is no login yet** — do not expose the app on the
-internet before adding authentication.
+`./data/`, `./samples/` and `./tables/` are ignored by git: exports contain
+customer names and phone numbers, and the workbooks name employees. The app
+itself has no login: the deployment below puts one in front of every page.
 
 ## Commands
 
@@ -129,12 +185,16 @@ The database is dumped every night to `deploy/backups/` (30 days kept);
 ```
 src/
   app/                    Pages (one folder per tab) and API routes
-  components/             Shared UI: app shell, data table, charts, KPI tiles, filters
-  db/                     Drizzle schema, database client, migrations helper
+  components/             Shared UI: app shell, data table, CRUD kit, filters
+  db/                     Drizzle schema, database client, seed
   features/
-    imports/              Upload pipeline: decode → parse → check → preview/commit, history
-    orders/               "Commandes Distributeur" report mapping, persistence, analytics
-    agencies/ sellers/    Per-entity queries, agency form
+    imports/              Daily report: decode → parse → check → preview/commit, history
+    orders/               "Commandes Distributeur" report mapping and persistence
+    sales/                Sales of the followed agencies: query and pivots (agency, user, day, week)
+    dashboard/            The dashboard's charts and tables
+    agencies/ sellers/ forfaits/   The three reference tabs (service → actions → components)
+    objectives/           Monthly workbook: reader, upload with history, counting rules
+    tracking/             Month against objectives: working days, counting rules, computation
   lib/
     salesforce/           Parser for Salesforce reports saved as text, value parsers
     dates.ts format.ts    ISO dates, French formatting
@@ -156,12 +216,24 @@ and against randomly generated exports.
 **Storage.** Each import keeps its file and its rows (`order_snapshots`, the
 history). The `orders` table is a projection of the snapshots — latest capture
 wins, absent from the latest export of its day = removed — recomputed after
-each import or deletion. `agencies`, `sellers` and `customers` are created
-automatically from the reports; agencies carry the static information edited
-in the app (plus an `attributes` JSON column reserved for custom fields).
+each import or deletion. Agencies and sellers met in reports are created
+automatically (agencies unfollowed, sellers without agency). Objectives
+uploads are stored the same way (`imports`, dataset "objectives") and the
+`objectives` table is the projection of the latest upload of each month.
+
+**Figures.** Sales are counted in TypeScript, not in SQL: each order is
+classified through the forfaits list (`tracking/classify.ts`), then
+`sales/pivot.ts` (dashboard, agencies) and `tracking/compute.ts` (objectives)
+aggregate in one pass. Both are pure and unit-tested.
 
 ## Extending
 
+- **A new reference tab**: copy `src/features/forfaits` (service → server
+  actions → table with dialogs) and its page; `src/components/crud` and
+  `src/lib/form-action.ts` hold the shared form plumbing.
+- **A new objective column**: nothing to do when it is named like an offer of
+  the forfaits list; otherwise add its rule to
+  `src/features/objectives/defaults.ts`.
 - **A new tab**: add a folder under `src/app/` and an entry in
   `src/components/app-shell/navigation.ts`. Data pages read the database with
   `getRequestDb()` inside a `<Suspense>` boundary (see existing pages).

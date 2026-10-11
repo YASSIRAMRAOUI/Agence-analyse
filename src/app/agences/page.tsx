@@ -1,28 +1,29 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import { Store } from "lucide-react";
+import { Suspense } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { RangeFilter } from "@/components/filters/range-filter";
-import { Delta } from "@/components/kpi/delta";
-import { StatTile } from "@/components/kpi/stat-tile";
+import { TypeFilter } from "@/components/filters/type-filter";
 import { PendingFrame, PendingNavigationProvider } from "@/components/navigation-pending";
 import { PageHeader } from "@/components/page-header";
 import { TableSkeleton } from "@/components/table-skeleton";
 import { getRequestDb } from "@/db/request";
 import { AgenciesTable } from "@/features/agencies/components/agencies-table";
-import { getAgencyPeriodStats } from "@/features/agencies/queries";
-import { coveredIn, getCoveredDays } from "@/features/orders/queries";
-import { previousPeriod } from "@/lib/dates";
-import { formatDecimal, formatNumber, formatRange, relativeChange } from "@/lib/format";
-import { rangeQuery, resolveRange, type SearchParams } from "@/lib/search-params";
+import { AddAgencyButton } from "@/features/agencies/components/agency-dialog";
+import { getCoveredDays } from "@/features/orders/queries";
+import { summarize } from "@/features/sales/pivot";
+import { getSales } from "@/features/sales/queries";
+import { listUsers } from "@/features/sellers/service";
+import { localIsoDate } from "@/lib/dates";
+import { intParam, resolveRange, type SearchParams } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Agences" };
 
 export default function AgenciesPage({ searchParams }: PageProps<"/agences">) {
   return (
     <>
-      <PageHeader title="Agences" description="Activité et progression de chaque agence sur la période choisie." />
-      <Suspense fallback={<TableSkeleton />}>
+      <PageHeader title="Agences" description="Mes agences et leurs utilisateurs." actions={<AddAgencyButton />} />
+      <Suspense fallback={<TableSkeleton tiles={0} />}>
         <Agencies searchParams={searchParams} />
       </Suspense>
     </>
@@ -32,66 +33,28 @@ export default function AgenciesPage({ searchParams }: PageProps<"/agences">) {
 async function Agencies({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
   const db = await getRequestDb();
-  const covered = await getCoveredDays(db);
-  if (covered.length === 0) {
-    return (
-      <EmptyState
-        icon={Store}
-        title="Aucune agence pour l'instant"
-        description="Les agences apparaissent automatiquement à l'import des exports de commandes."
-        action={{ label: "Importer un fichier", href: "/imports" }}
-      />
-    );
+  // Presets end on the last day a report covers; today while there is none.
+  const anchor = (await getCoveredDays(db)).at(-1) ?? localIsoDate(new Date());
+  const { range, preset } = resolveRange(params, anchor, "month");
+  const data = await getSales(db, range);
+  if (data.agencies.length === 0) {
+    return <EmptyState icon={Store} title="Aucune agence" description="Ajoutez vos agences pour commencer." />;
   }
 
-  const { range, preset } = resolveRange(params, covered[covered.length - 1], "month");
-  const previous = previousPeriod(range);
-  const rows = await getAgencyPeriodStats(db, range, covered);
-  const coveredDays = coveredIn(covered, range).length;
-  const previousCovered = coveredIn(covered, previous).length > 0;
-
-  const tracked = rows.filter((r) => r.isActive);
-  const active = rows.filter((r) => r.orders > 0);
-  const idle = tracked.filter((r) => r.orders === 0);
-  const totalOrders = rows.reduce((s, r) => s + r.orders, 0);
-  const previousOrders = rows.reduce((s, r) => s + r.previousOrders, 0);
-  const previousActive = rows.filter((r) => r.previousOrders > 0).length;
-  const reference = `vs ${formatRange(previous.from, previous.to)}`;
+  const requested = intParam(params, "forfait");
+  const typeId = data.types.find((t) => t.id === requested)?.id ?? null;
+  const summary = summarize(data, typeId);
+  // The selected offer, or the offers sold in the period: the others would be columns of zeros.
+  const types = data.types.filter((t) => (typeId == null ? (summary.byType[t.id] ?? 0) > 0 : t.id === typeId));
+  const users = (await listUsers(db)).map((u) => ({ id: u.id, name: u.name, agencyId: u.agencyId, agencyName: u.agencyName }));
 
   return (
     <PendingNavigationProvider>
-      <RangeFilter params={params} range={range} preset={preset} coveredDays={coveredDays} />
+      <RangeFilter params={params} range={range} preset={preset} coveredDays={data.coveredDays.length}>
+        <TypeFilter types={data.types} value={typeId} params={params} />
+      </RangeFilter>
       <PendingFrame>
-        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatTile
-            label="Agences actives"
-            value={formatNumber(active.length)}
-            hint={`sur ${formatNumber(tracked.length)} agences suivies`}
-            deltas={previousCovered && <Delta change={relativeChange(active.length, previousActive)} reference={reference} />}
-          />
-          <StatTile
-            label="Commandes"
-            value={formatNumber(totalOrders)}
-            deltas={previousCovered && <Delta change={relativeChange(totalOrders, previousOrders)} reference={reference} />}
-          />
-          <StatTile
-            label="Commandes par agence active"
-            value={active.length ? formatDecimal(totalOrders / active.length) : "—"}
-            hint={coveredDays ? `${formatDecimal(totalOrders / coveredDays)} commandes par jour au total` : undefined}
-          />
-          <StatTile
-            label="Agences sans commande"
-            value={formatNumber(idle.length)}
-            hint="agences suivies, sur la période"
-          />
-        </section>
-        <AgenciesTable
-          rows={rows}
-          range={range}
-          coveredDays={coveredDays}
-          compareWithPrevious={previousCovered}
-          rangeQuery={rangeQuery({ range, preset })}
-        />
+        <AgenciesTable summary={summary} types={types} users={users} />
       </PendingFrame>
     </PendingNavigationProvider>
   );

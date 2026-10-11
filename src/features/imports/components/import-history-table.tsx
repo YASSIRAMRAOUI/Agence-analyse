@@ -18,7 +18,7 @@ export function ImportHistoryTable({ rows }: { rows: ImportListRow[] }) {
         id: "importedAt",
         accessorFn: (r) => new Date(r.importedAt).getTime(),
         header: "Importé le",
-        meta: { label: "Importé le", csv: (r) => formatDateTime(r.importedAt) },
+        meta: { label: "Importé le", exportValue: (r) => formatDateTime(r.importedAt) },
         cell: ({ row: { original: r } }) => <LocalDateTime value={r.importedAt} className="tabular" />,
       },
       {
@@ -36,7 +36,7 @@ export function ImportHistoryTable({ rows }: { rows: ImportListRow[] }) {
         id: "period",
         accessorKey: "periodStart",
         header: "Jour(s) couvert(s)",
-        meta: { label: "Période", csv: (r) => formatRange(r.periodStart, r.periodEnd) },
+        meta: { label: "Période", exportValue: (r) => formatRange(r.periodStart, r.periodEnd) },
         cell: ({ row: { original: r } }) => <span className="tabular">{formatRange(r.periodStart, r.periodEnd)}</span>,
       },
       {
@@ -50,7 +50,7 @@ export function ImportHistoryTable({ rows }: { rows: ImportListRow[] }) {
         id: "amount",
         accessorKey: "totalAmountCents",
         header: "Montant",
-        meta: { label: "Montant (MAD)", align: "right", csv: (r) => r.totalAmountCents / 100 },
+        meta: { label: "Montant (MAD)", align: "right", exportValue: (r) => r.totalAmountCents / 100 },
         cell: ({ getValue }) => formatMoney(getValue<number>(), { round: true }),
       },
       {

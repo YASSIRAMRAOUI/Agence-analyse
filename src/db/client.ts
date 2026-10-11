@@ -18,6 +18,8 @@ export interface DatabaseOptions {
   dataDir?: string;
   /** Apply pending migrations from ./drizzle (default: true). */
   migrate?: boolean;
+  /** Load the reference data a new database starts with (see ./seed.ts); off by default, on for the application database. */
+  seed?: boolean;
 }
 
 const MIGRATIONS_DIR = path.join(process.cwd(), "drizzle");
@@ -26,13 +28,14 @@ export const DEFAULT_PGLITE_DIR = path.join(process.cwd(), "data", "pglite");
 const globalForDb = globalThis as typeof globalThis & { __agencDb?: Promise<DatabaseHandle> };
 
 /**
- * Shared application database, opened and migrated on first use.
+ * Shared application database, opened, migrated and seeded on first use.
  * Configured with DATABASE_URL (PostgreSQL) or PGLITE_DATA_DIR (embedded).
  */
 export function getDb(): Promise<Db> {
   globalForDb.__agencDb ??= openDatabase({
     url: process.env.DATABASE_URL || undefined,
     dataDir: process.env.PGLITE_DATA_DIR || undefined,
+    seed: true,
   }).catch((error) => {
     globalForDb.__agencDb = undefined;
     throw error;
@@ -42,7 +45,17 @@ export function getDb(): Promise<Db> {
 
 export async function openDatabase(options: DatabaseOptions = {}): Promise<DatabaseHandle> {
   const handle = options.url ? await openPostgres(options.url) : await openPglite(options.dataDir ?? DEFAULT_PGLITE_DIR);
-  if (options.migrate ?? true) await migrateDatabase(handle);
+  try {
+    if (options.migrate ?? true) await migrateDatabase(handle);
+    if (options.seed) {
+      // Loaded on demand: the seed uses feature services, which import this module's types.
+      const { applySeeds } = await import("./seed");
+      await applySeeds(handle.db);
+    }
+  } catch (error) {
+    await handle.close();
+    throw error;
+  }
   return handle;
 }
 

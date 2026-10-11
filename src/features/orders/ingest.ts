@@ -16,10 +16,9 @@ import {
   imports,
   orderSnapshots,
   orders,
-  sellers,
   type ImportStats,
 } from "@/db/schema";
-import { nameKey } from "@/lib/text";
+import { aliasKey, resolveSellerNames } from "@/features/sellers/identity";
 import { ORDERS_DATASET, parseAgencyLabel, type OrderRecord, type OrdersReport } from "./report";
 
 export interface DatePeriod {
@@ -97,7 +96,7 @@ export async function deleteOrdersImport(db: Db, importId: number): Promise<Impo
   const [target] = await db
     .select({ periodStart: imports.periodStart, periodEnd: imports.periodEnd })
     .from(imports)
-    .where(eq(imports.id, importId));
+    .where(and(eq(imports.id, importId), eq(imports.dataset, ORDERS_DATASET)));
   if (!target) throw new Error(`Import ${importId} introuvable.`);
   const touched = await db
     .select({ orderNumber: orderSnapshots.orderNumber })
@@ -283,7 +282,7 @@ function customerKey(r: OrderRecord): string | null {
 }
 
 function sellerKey(r: OrderRecord): string | null {
-  return r.createdBy ? nameKey(r.createdBy) : null;
+  return r.createdBy ? aliasKey(r.createdBy) : null;
 }
 
 /** Makes sure every agency, customer and seller referenced by `records` exists. */
@@ -345,7 +344,8 @@ async function resolveAgencies(db: Db, records: OrderRecord[]): Promise<Map<stri
     } else {
       const [created] = await db
         .insert(agencies)
-        .values({ sfId: ref.sfId, code: ref.code, label: ref.label, name: parseAgencyLabel(ref.label).name })
+        // A report covers every agency of the distributor: the user follows the ones they choose.
+        .values({ sfId: ref.sfId, code: ref.code, label: ref.label, name: parseAgencyLabel(ref.label).name, isActive: false })
         .returning({ id: agencies.id, sfId: agencies.sfId, code: agencies.code, label: agencies.label });
       register(created);
       ids.set(key, created.id);
@@ -394,25 +394,8 @@ async function resolveCustomers(db: Db, records: OrderRecord[]): Promise<Map<str
   return ids;
 }
 
-async function resolveSellers(db: Db, records: OrderRecord[]): Promise<Map<string, number>> {
-  const refs = new Map<string, string>();
-  for (const r of records) {
-    const key = sellerKey(r);
-    if (key && !refs.has(key)) refs.set(key, r.createdBy!);
-  }
-  const ids = new Map<string, number>();
-  if (refs.size === 0) return ids;
-  const keys = [...refs.keys()];
-  await db
-    .insert(sellers)
-    .values(keys.map((key) => ({ key, name: refs.get(key)! })))
-    .onConflictDoNothing({ target: sellers.key });
-  for (const part of chunk(keys)) {
-    for (const s of await db.select({ id: sellers.id, key: sellers.key }).from(sellers).where(inArray(sellers.key, part))) {
-      ids.set(s.key, s.id);
-    }
-  }
-  return ids;
+function resolveSellers(db: Db, records: OrderRecord[]): Promise<Map<string, number>> {
+  return resolveSellerNames(db, records.flatMap((r) => (r.createdBy ? [r.createdBy] : [])));
 }
 
 function chunk<T>(items: T[], size = 1000): T[][] {

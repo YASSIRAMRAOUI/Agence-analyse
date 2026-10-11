@@ -28,6 +28,7 @@ async function main() {
   const handle = await openDatabase({
     url: process.env.DATABASE_URL || undefined,
     dataDir: process.env.PGLITE_DATA_DIR || undefined,
+    seed: true,
   });
   let failures = 0;
   try {

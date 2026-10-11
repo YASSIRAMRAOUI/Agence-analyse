@@ -145,6 +145,7 @@
   --chart-axis: #383835;
   --delta-up: #0ca30c;
   --delta-down: #f07575;
+  --status-critical: #f07575;
   --link: #e08ad2;
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);

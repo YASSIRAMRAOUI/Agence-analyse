@@ -12,6 +12,14 @@ export function intParam(params: SearchParams, key: string): number | undefined 
   return Number.isInteger(value) && value > 0 ? value : undefined;
 }
 
+/** Reads `?mois=YYYY-MM` as the first day of that month. */
+export function monthParam(params: SearchParams, key = "mois"): string | undefined {
+  const value = param(params, key);
+  if (!value || !/^20\d{2}-\d{2}$/.test(value)) return undefined;
+  const day = `${value}-01`;
+  return isIsoDate(day) ? day : undefined;
+}
+
 export const RANGE_PRESETS = [
   { key: "day", label: "Dernier jour" },
   { key: "7d", label: "7 jours" },
@@ -44,7 +52,6 @@ export interface ResolvedRange {
   range: DateRange;
   /** Preset in use, or null for a custom range. */
   preset: RangePreset | null;
-  anchor: string;
 }
 
 /** Reads `?range=<preset>` or `?from=…&to=…`, falling back to `fallback`. */
@@ -52,28 +59,30 @@ export function resolveRange(params: SearchParams, anchor: string, fallback: Ran
   const from = param(params, "from");
   const to = param(params, "to");
   if (isIsoDate(from) && isIsoDate(to)) {
-    return { range: from <= to ? { from, to } : { from: to, to: from }, preset: null, anchor };
+    return { range: from <= to ? { from, to } : { from: to, to: from }, preset: null };
   }
   const requested = param(params, "range");
   const preset = RANGE_PRESETS.some((p) => p.key === requested) ? (requested as RangePreset) : fallback;
-  return { range: presetRange(preset, anchor), preset, anchor };
+  return { range: presetRange(preset, anchor), preset };
 }
 
-/** Builds a query string from the current params with some keys replaced or removed. */
-export function withParams(params: SearchParams, changes: Record<string, string | null | undefined>): string {
-  const next = new URLSearchParams();
+/** Filters to change in the URL: a value replaces the current one, null or "" removes it. */
+export type ParamChanges = Record<string, string | null | undefined>;
+
+/** The current params with some of them replaced or removed. */
+export function mergeParams(params: SearchParams, changes: ParamChanges): Record<string, string> {
+  const next: Record<string, string> = {};
   for (const [key, value] of Object.entries(params)) {
     const v = Array.isArray(value) ? value[0] : value;
-    if (v != null && !(key in changes)) next.set(key, v);
+    if (v != null && !(key in changes)) next[key] = v;
   }
   for (const [key, value] of Object.entries(changes)) {
-    if (value != null && value !== "") next.set(key, value);
+    if (value != null && value !== "") next[key] = value;
   }
-  const query = next.toString();
-  return query ? `?${query}` : "?";
+  return next;
 }
 
-/** Query string that reproduces a period on another page ("?range=month", "?from=…&to=…"). */
-export function rangeQuery({ range, preset }: Pick<ResolvedRange, "range" | "preset">): string {
-  return preset ? `?range=${preset}` : `?from=${range.from}&to=${range.to}`;
+/** "?a=1&b=2", or "?" without params (a link to the same page without filters). */
+export function toQuery(params: Record<string, string>): string {
+  return `?${new URLSearchParams(params).toString()}`;
 }

@@ -49,3 +49,6 @@ next-env.d.ts
 
 # server backups
 /deploy/backups/
+
+# business spreadsheets shared for analysis (real data, never commit)
+/tables/

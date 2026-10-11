@@ -15,7 +15,7 @@ const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: { default: "Agence Analyse", template: "%s · Agence Analyse" },
-  description: "Suivi quotidien de l'activité et de la progression des agences.",
+  description: "Suivi quotidien des ventes de mes agences.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -29,12 +29,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur">
                 <SidebarTrigger className="-ml-1" />
                 <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
-                <span className="text-sm font-medium md:hidden">Agence Analyse</span>
-                <div className="ml-auto flex items-center gap-1">
+                <span className="min-w-0 truncate text-sm font-medium md:hidden">Agence Analyse</span>
+                <div className="ml-auto flex shrink-0 items-center gap-2">
                   <Button asChild size="sm" variant="outline">
-                    <Link href="/imports">
+                    <Link href="/imports" aria-label="Importer le rapport du jour">
                       <Upload data-icon="inline-start" />
-                      Importer
+                      <span className="hidden sm:inline">Rapport du jour</span>
                     </Link>
                   </Button>
                   <ThemeToggle />

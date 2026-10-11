@@ -8,6 +8,27 @@
       "when": 1791330227492,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1791718635980,
+      "tag": "0001_referential",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791718639559,
+      "tag": "0002_sellers_drop_key",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1791732082528,
+      "tag": "0003_sellers_is_user",
+      "breakpoints": true
     }
   ]
 }

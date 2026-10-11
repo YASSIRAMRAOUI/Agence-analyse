@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Check, X } from "lucide-react";
 import { useMemo } from "react";
@@ -8,6 +7,7 @@ import { DataTable } from "@/components/data-table/data-table";
 import { Badge } from "@/components/ui/badge";
 import { ORDER_COLUMNS as L } from "@/features/orders/columns";
 import type { OrderReportRow } from "@/features/orders/report-rows";
+import { parseIso } from "@/lib/dates";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 
 /** Salesforce prints "-" for an empty value. */
@@ -92,7 +92,7 @@ export function OrderReportTable({
         meta: {
           label: L.withPortability,
           headerClassName: "min-w-[6rem]",
-          csv: (o) => (o.withPortability == null ? "" : o.withPortability ? "vrai" : "faux"),
+          exportValue: (o) => (o.withPortability == null ? "" : o.withPortability ? "vrai" : "faux"),
         },
         cell: ({ getValue }) => {
           const value = getValue<boolean | null>();
@@ -111,14 +111,6 @@ export function OrderReportTable({
         accessorKey: "agencyLabel",
         header: L.agency,
         meta: { label: L.agency, headerClassName: "min-w-[8rem]" },
-        cell: ({ row: { original: o } }) =>
-          o.agencyId ? (
-            <Link href={`/agences/${o.agencyId}`} className="text-link hover:underline" title="Voir l'agence">
-              {o.agencyLabel}
-            </Link>
-          ) : (
-            o.agencyLabel
-          ),
       },
       { id: "offer", accessorKey: "offer", header: L.offer, meta: { label: L.offer, headerClassName: "min-w-[6.5rem]" } },
       {
@@ -134,7 +126,7 @@ export function OrderReportTable({
         id: "startDate",
         accessorKey: "startDate",
         header: L.startDate,
-        meta: { label: L.startDate, align: "right", headerClassName: "min-w-[6.5rem]", cellClassName: "whitespace-nowrap", csv: (o) => formatDate(o.startDate) },
+        meta: { label: L.startDate, align: "right", headerClassName: "min-w-[6.5rem]", cellClassName: "whitespace-nowrap", exportValue: (o) => parseIso(o.startDate) },
         cell: ({ getValue }) => formatDate(getValue<string>()),
       },
       {
@@ -160,7 +152,7 @@ export function OrderReportTable({
           align: "right",
           headerClassName: "min-w-[6.5rem]",
           cellClassName: "whitespace-nowrap",
-          csv: (o) => (o.amountCents == null ? null : o.amountCents / 100),
+          exportValue: (o) => (o.amountCents == null ? null : o.amountCents / 100),
         },
         cell: ({ getValue }) => formatMoney(getValue<number | null>()),
         footer: ({ table }) => (

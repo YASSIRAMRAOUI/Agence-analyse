@@ -9,6 +9,7 @@ async function main() {
   const handle = await openDatabase({
     url: process.env.DATABASE_URL || undefined,
     dataDir: process.env.PGLITE_DATA_DIR || undefined,
+    seed: true,
   });
   await handle.close();
   console.log(`Migrations appliquées (${handle.kind}).`);

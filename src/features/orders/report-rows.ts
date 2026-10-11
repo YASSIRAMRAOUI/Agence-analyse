@@ -1,6 +1,6 @@
 /**
- * Rows of the report-style orders table, built either from stored orders or
- * from the rows of one imported file. Client-safe (no server imports).
+ * Rows of the report-style orders table, built from the rows of one imported
+ * file. Client-safe (no server imports).
  */
 import type { OrderRecord } from "./report";
 
@@ -13,8 +13,6 @@ export interface OrderReportRow {
   customerUrl: string | null;
   orderType: string | null;
   withPortability: boolean | null;
-  /** Agency page in the app, when the agency is known. */
-  agencyId: number | null;
   /** Partner label as printed in the report. */
   agencyLabel: string | null;
   offer: string | null;
@@ -38,64 +36,8 @@ export function salesforceRecordUrl(sampleUrl: string | null | undefined, record
   return sampleUrl.replace(/[^/]+$/, recordId);
 }
 
-export interface StoredOrderRow {
-  orderNumber: string;
-  url: string | null;
-  icc: string | null;
-  lineNumber: string | null;
-  customerName: string | null;
-  customerSfId: string | null;
-  orderType: string | null;
-  withPortability: boolean | null;
-  agencyId: number | null;
-  agencyLabel: string | null;
-  agencyName: string | null;
-  offer: string | null;
-  subscriptionOffer: string | null;
-  offerFamily: string | null;
-  offerType: string | null;
-  status: string | null;
-  startDate: string;
-  paymentMode: string | null;
-  transactionCode: string | null;
-  amountCents: number | null;
-  sellerName: string | null;
-  migrationType: string | null;
-  removed: boolean;
-}
-
-export function rowsFromOrders(orders: StoredOrderRow[]): OrderReportRow[] {
-  return orders.map((o) => ({
-    orderNumber: o.orderNumber,
-    orderUrl: o.url,
-    icc: o.icc,
-    lineNumber: o.lineNumber,
-    customerName: o.customerName,
-    customerUrl: salesforceRecordUrl(o.url, o.customerSfId),
-    orderType: o.orderType,
-    withPortability: o.withPortability,
-    agencyId: o.agencyId,
-    agencyLabel: o.agencyLabel ?? o.agencyName,
-    offer: o.offer,
-    subscriptionOffer: o.subscriptionOffer,
-    offerFamily: o.offerFamily,
-    offerType: o.offerType,
-    status: o.status,
-    startDate: o.startDate,
-    paymentMode: o.paymentMode,
-    transactionCode: o.transactionCode,
-    amountCents: o.amountCents,
-    createdBy: o.sellerName,
-    migrationType: o.migrationType,
-    removed: o.removed,
-  }));
-}
-
-/** Rows of an imported file; `agencyIdOf` links partners to their agency page. */
-export function rowsFromRecords(
-  records: OrderRecord[],
-  agencyIdOf: (record: OrderRecord) => number | null = () => null,
-): OrderReportRow[] {
+/** Rows of an imported file. */
+export function rowsFromRecords(records: OrderRecord[]): OrderReportRow[] {
   return records.map((r) => ({
     orderNumber: r.orderNumber,
     orderUrl: r.url,
@@ -105,7 +47,6 @@ export function rowsFromRecords(
     customerUrl: salesforceRecordUrl(r.url, r.customerSfId),
     orderType: r.orderType,
     withPortability: r.withPortability,
-    agencyId: agencyIdOf(r),
     agencyLabel: r.agencyLabel,
     offer: r.offer,
     subscriptionOffer: r.subscriptionOffer,

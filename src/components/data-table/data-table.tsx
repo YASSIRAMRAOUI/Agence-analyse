@@ -7,6 +7,7 @@ import {
   getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
+  type Cell,
   type Column,
   type ColumnDef,
   type FilterFn,
@@ -14,8 +15,9 @@ import {
   type SortingState,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ChevronsUpDown, Columns3, Download, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronsUpDown, Columns3, Search } from "lucide-react";
 import { useState } from "react";
+import { ExcelButton } from "@/components/excel-button";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -28,6 +30,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import type { ExcelRow } from "@/lib/excel";
 import { formatNumber } from "@/lib/format";
 import { stripAccents } from "@/lib/text";
 import { cn } from "@/lib/utils";
@@ -35,11 +38,11 @@ import { cn } from "@/lib/utils";
 declare module "@tanstack/react-table" {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   interface ColumnMeta<TData, TValue> {
-    /** Column name in menus and CSV exports. */
+    /** Column name in menus and in the exported file. */
     label?: string;
     align?: "left" | "right" | "center";
-    /** Value written to CSV exports (defaults to the accessor value). */
-    csv?: (row: TData) => string | number | null | undefined;
+    /** Value written to the exported file (defaults to the accessor value). */
+    exportValue?: (row: TData) => string | number | Date | null | undefined;
     /** Value matched by the search box (defaults to the accessor value). */
     search?: (row: TData) => string | null | undefined;
     headerClassName?: string;
@@ -64,6 +67,10 @@ const searchFilter: FilterFn<unknown> = (row, _columnId, query: string) => {
 };
 
 export interface DataTableProps<TData> {
+  /**
+   * Cell renderers are called as plain functions (so that the elements they return keep
+   * their state when the columns are rebuilt): hooks belong in the components they return.
+   */
   columns: ColumnDef<TData, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
   data: TData[];
   initialSorting?: SortingState;
@@ -71,13 +78,23 @@ export interface DataTableProps<TData> {
   searchPlaceholder?: string;
   /** Extra controls on the toolbar row. */
   toolbar?: React.ReactNode;
-  /** File name (without extension) for the CSV export; omit to hide the button. */
+  /** File name (without extension) of the Excel export; omit to hide the button. */
   exportName?: string;
   emptyMessage?: string;
   pageSize?: number;
   /** Rendered as the table footer (e.g. totals). */
   footer?: (rows: Row<TData>[]) => React.ReactNode;
   getRowClassName?: (row: TData) => string | undefined;
+  /**
+   * Identity of a row (e.g. its record id). Without it rows are identified by their position, and
+   * what a row holds open (a dialog) moves to another record when rows are added, removed or reordered.
+   */
+  getRowId?: (row: TData) => string;
+  /**
+   * Identity of what the rows answer to (period, filters outside the table): the table goes back to its
+   * first page when it changes, whereas a refresh of the same rows after an edit keeps the page.
+   */
+  resetKey?: string;
   /** Rendered between the toolbar and the table, with the rows left after searching (e.g. totals). */
   summary?: (rows: Row<TData>[]) => React.ReactNode;
   /** "report": grid lines, wrapping cells and small uppercase headers, like a Salesforce report. */
@@ -97,6 +114,8 @@ export function DataTable<TData>({
   pageSize = 25,
   footer,
   getRowClassName,
+  getRowId,
+  resetKey,
   summary,
   variant = "default",
   className,
@@ -107,6 +126,11 @@ export function DataTable<TData>({
     Object.fromEntries(initialHidden.map((id) => [id, false])),
   );
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize });
+  const [seenResetKey, setSeenResetKey] = useState(resetKey);
+  if (resetKey !== seenResetKey) {
+    setSeenResetKey(resetKey);
+    setPagination((p) => ({ ...p, pageIndex: 0 }));
+  }
 
   // TanStack Table memoizes internally; the React Compiler (not enabled here) would skip this component.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -114,7 +138,13 @@ export function DataTable<TData>({
     data,
     columns,
     state: { sorting, globalFilter, columnVisibility, pagination },
-    onSortingChange: setSorting,
+    getRowId,
+    // Saving or deleting a row refreshes the data: the user stays on their page.
+    autoResetPageIndex: false,
+    onSortingChange: (updater) => {
+      setSorting(updater);
+      setPagination((p) => ({ ...p, pageIndex: 0 }));
+    },
     onGlobalFilterChange: (value: string) => {
       setGlobalFilter(value);
       setPagination((p) => ({ ...p, pageIndex: 0 }));
@@ -132,6 +162,9 @@ export function DataTable<TData>({
   const report = variant === "report";
   const hasColumnFooters = table.getAllLeafColumns().some((c) => c.columnDef.footer);
   const pageCount = table.getPageCount();
+  const lastPageIndex = Math.max(0, pageCount - 1);
+  // Fewer rows than before (deletion, another period): fall back to the last page that exists.
+  if (pagination.pageIndex > lastPageIndex) setPagination((p) => ({ ...p, pageIndex: lastPageIndex }));
   const hideable = table.getAllLeafColumns().filter((c) => c.getCanHide() && c.columnDef.meta?.label);
 
   return (
@@ -176,9 +209,12 @@ export function DataTable<TData>({
             </DropdownMenu>
           )}
           {exportName && (
-            <Button variant="outline" size="sm" onClick={() => exportCsv(table.getVisibleLeafColumns(), filteredRows, exportName)}>
-              <Download data-icon="inline-start" /> CSV
-            </Button>
+            <ExcelButton
+              fileName={exportName}
+              label="le tableau"
+              // Filtered and sorted like the table, every page of it.
+              sheet={() => ({ name: exportName, rows: exportRows(table.getVisibleLeafColumns(), table.getSortedRowModel().rows) })}
+            />
           )}
         </div>
       </div>
@@ -238,7 +274,7 @@ export function DataTable<TData>({
                           meta?.cellClassName,
                         )}
                       >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        {renderCell(cell)}
                       </TableCell>
                     );
                   })}
@@ -307,6 +343,12 @@ export function DataTable<TData>({
   );
 }
 
+/** Calls a cell renderer instead of mounting it as a component, so a rebuilt column keeps its cells mounted. */
+function renderCell<TData>(cell: Cell<TData, unknown>): React.ReactNode {
+  const renderer = cell.column.columnDef.cell;
+  return typeof renderer === "function" ? renderer(cell.getContext()) : flexRender(renderer, cell.getContext());
+}
+
 function SortButton<TData>({
   column,
   align,
@@ -336,31 +378,18 @@ function SortButton<TData>({
   );
 }
 
-/** Writes the visible columns of the filtered rows as a CSV that Excel opens correctly (UTF-8 BOM, ";"). */
-function exportCsv<TData>(columns: Column<TData>[], rows: Row<TData>[], name: string) {
+/** The visible columns of the filtered rows, as a sheet: the labels of the columns, then one line per row. */
+function exportRows<TData>(columns: Column<TData>[], rows: Row<TData>[]): ExcelRow[] {
   const exported = columns.filter((c) => c.columnDef.meta?.label);
-  const escape = (value: unknown) => {
-    if (value == null) return "";
-    const text = String(value);
-    return /[";\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-  };
-  const lines = [
-    exported.map((c) => escape(c.columnDef.meta!.label)).join(";"),
+  return [
+    exported.map((c) => c.columnDef.meta!.label!),
     ...rows.map((row) =>
-      exported
-        .map((c) => {
-          const meta = c.columnDef.meta!;
-          const value = meta.csv ? meta.csv(row.original) : row.getValue(c.id);
-          return escape(typeof value === "number" ? String(value).replace(".", ",") : value);
-        })
-        .join(";"),
+      exported.map((c) => {
+        const meta = c.columnDef.meta!;
+        const value: unknown = meta.exportValue ? meta.exportValue(row.original) : row.getValue(c.id);
+        if (value == null || typeof value === "number" || typeof value === "string" || value instanceof Date) return value;
+        return typeof value === "boolean" ? (value ? "oui" : "non") : String(value);
+      }),
     ),
   ];
-  const blob = new Blob([`\uFEFF${lines.join("\r\n")}`], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${name}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
 }

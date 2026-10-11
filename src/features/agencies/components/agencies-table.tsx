@@ -1,184 +1,136 @@
 "use client";
 
-import Link from "next/link";
-import type { ColumnDef } from "@tanstack/react-table";
-import { useMemo, useState } from "react";
-import { DataTable } from "@/components/data-table/data-table";
-import { Delta } from "@/components/kpi/delta";
-import { Sparkline } from "@/components/kpi/sparkline";
-import { TargetMeter } from "@/components/kpi/target-meter";
-import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
-import { TableCell, TableRow } from "@/components/ui/table";
-import type { AgencyPeriodRow } from "@/features/agencies/queries";
-import { daysBetween, type DateRange } from "@/lib/dates";
-import { formatDate, formatDayCount, formatMoney, formatNumber, relativeChange } from "@/lib/format";
+import { ChevronRight, Pencil, Trash2 } from "lucide-react";
+import { Fragment, useState } from "react";
+import { ConfirmAction } from "@/components/crud/confirm-action";
+import { PINNED, PINNED_HALF_TINT, PINNED_HEAD_TINT } from "@/components/data-table/pinned";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { removeAgencyAction } from "@/features/agencies/actions";
+import type { SalesSummary } from "@/features/sales/pivot";
+import { formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { AgencyDialog } from "./agency-dialog";
+import { AgencyUsers, type UserChoice } from "./agency-users";
+import { NUMERIC, PINNED_CELL, PINNED_TEXT, SalesCells, type OfferColumn } from "./cells";
 
+const ICON_BUTTON = { variant: "ghost", size: "icon-sm", className: "text-muted-foreground" } as const;
+
+/**
+ * The user's agencies with their sales of the period per offer. A row opens
+ * on the users who work in the agency.
+ */
 export function AgenciesTable({
-  rows,
-  range,
-  coveredDays,
-  compareWithPrevious,
-  rangeQuery,
+  summary,
+  types,
+  users,
 }: {
-  rows: AgencyPeriodRow[];
-  range: DateRange;
-  coveredDays: number;
-  /** False when the previous period has no data (no meaningful comparison). */
-  compareWithPrevious: boolean;
-  /** Query string carrying the period to agency pages. */
-  rangeQuery: string;
+  summary: SalesSummary;
+  /** Offers shown as columns. */
+  types: OfferColumn[];
+  users: UserChoice[];
 }) {
-  const [hideIdle, setHideIdle] = useState(false);
-  const data = useMemo(() => (hideIdle ? rows.filter((r) => r.orders > 0) : rows), [rows, hideIdle]);
-  const hasZones = rows.some((r) => r.zone);
-  const hasTargets = rows.some((r) => r.monthlyTarget);
-
-  const columns = useMemo<ColumnDef<AgencyPeriodRow>[]>(
-    () => [
-      {
-        id: "name",
-        accessorKey: "name",
-        header: "Agence",
-        meta: { label: "Agence", search: (r) => `${r.name} ${r.code ?? ""} ${r.zone ?? ""} ${r.city ?? ""} ${r.manager ?? ""}` },
-        cell: ({ row: { original: r } }) => (
-          <div className="flex min-w-48 flex-col">
-            <Link href={`/agences/${r.id}${rangeQuery}`} className="font-medium hover:underline">
-              {r.name}
-            </Link>
-            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              {r.code}
-              {!r.isActive && (
-                <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
-                  Inactive
-                </Badge>
-              )}
-            </span>
-          </div>
-        ),
-      },
-      { id: "code", accessorKey: "code", header: "Code", meta: { label: "Code" } },
-      { id: "zone", accessorKey: "zone", header: "Zone", meta: { label: "Zone" }, cell: ({ getValue }) => getValue<string>() ?? "—" },
-      {
-        id: "orders",
-        accessorKey: "orders",
-        header: "Commandes",
-        meta: { label: "Commandes", align: "right" },
-        cell: ({ row: { original: r } }) => (
-          <div className="flex flex-col items-end">
-            <span className="font-medium">{formatNumber(r.orders)}</span>
-            {compareWithPrevious && (
-              <Delta change={relativeChange(r.orders, r.previousOrders)} reference={`(${formatNumber(r.previousOrders)})`} />
-            )}
-          </div>
-        ),
-      },
-      {
-        id: "previousOrders",
-        accessorKey: "previousOrders",
-        header: "Période préc.",
-        meta: { label: "Commandes période précédente", align: "right" },
-      },
-      {
-        id: "trend",
-        header: "Tendance",
-        enableSorting: false,
-        meta: { label: undefined },
-        cell: ({ row: { original: r } }) => <Sparkline values={r.daily} width={88} height={24} />,
-      },
-      { id: "acquisitions", accessorKey: "acquisitions", header: "Acq.", meta: { label: "Acquisitions", align: "right" } },
-      { id: "migrations", accessorKey: "migrations", header: "Migr.", meta: { label: "Migrations", align: "right" } },
-      {
-        id: "amount",
-        accessorKey: "amountCents",
-        header: "Montant",
-        meta: { label: "Montant (MAD)", align: "right", csv: (r) => r.amountCents / 100 },
-        cell: ({ getValue }) => formatMoney(getValue<number>(), { round: true }),
-      },
-      {
-        id: "activeDays",
-        accessorKey: "activeDays",
-        header: "Jours actifs",
-        meta: { label: "Jours actifs", align: "right" },
-        cell: ({ getValue }) => (
-          <span>
-            {formatNumber(getValue<number>())}
-            <span className="text-muted-foreground"> / {formatNumber(coveredDays)}</span>
-          </span>
-        ),
-      },
-      {
-        id: "lastOrderDate",
-        accessorKey: "lastOrderDate",
-        header: "Dernière commande",
-        sortUndefined: "last",
-        meta: { label: "Dernière commande", align: "right" },
-        cell: ({ getValue }) => {
-          const last = getValue<string | null>();
-          if (!last) return <span className="text-muted-foreground">—</span>;
-          const idle = daysBetween(last, range.to);
-          return (
-            <div className="flex flex-col items-end">
-              <span>{formatDate(last)}</span>
-              <span className={idle > 7 ? "text-xs text-delta-down" : "text-xs text-muted-foreground"}>
-                {idle === 0 ? "dernier jour" : `il y a ${formatDayCount(idle)}`}
-              </span>
-            </div>
-          );
-        },
-      },
-      {
-        id: "target",
-        accessorFn: (r) => (r.monthlyTarget ? r.monthOrders / r.monthlyTarget : null),
-        header: "Objectif du mois",
-        sortUndefined: "last",
-        meta: {
-          label: "Objectif mensuel",
-          csv: (r) => (r.monthlyTarget ? `${r.monthOrders}/${r.monthlyTarget}` : ""),
-        },
-        cell: ({ row: { original: r } }) =>
-          r.monthlyTarget ? <TargetMeter value={r.monthOrders} target={r.monthlyTarget} /> : <span className="text-muted-foreground">—</span>,
-      },
-    ],
-    [compareWithPrevious, coveredDays, range.to, rangeQuery],
-  );
-
-  const hidden = ["code", "previousOrders", ...(hasZones ? [] : ["zone"]), ...(hasTargets ? [] : ["target"])];
+  // Kept by agency id: the rows stay open when the data is refreshed after a change.
+  const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
+  const toggle = (agencyId: number) =>
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (!next.delete(agencyId)) next.add(agencyId);
+      return next;
+    });
+  // A single offer column already is the total.
+  const showTotal = types.length !== 1;
+  const columnCount = 3 + types.length + (showTotal ? 1 : 0);
+  const attached = summary.agencies.map((a) => a.sellers.filter((s) => s.attached).length);
 
   return (
-    <DataTable
-      columns={columns}
-      data={data}
-      initialSorting={[{ id: "orders", desc: true }]}
-      initialHidden={hidden}
-      searchPlaceholder="Agence, code, zone…"
-      exportName={`agences_${range.from}_${range.to}`}
-      emptyMessage="Aucune agence."
-      pageSize={50}
-      toolbar={
-        <div className="flex items-center gap-2">
-          <Checkbox id="hide-idle" checked={hideIdle} onCheckedChange={(v) => setHideIdle(v === true)} />
-          <Label htmlFor="hide-idle" className="text-sm font-normal">
-            Masquer les agences sans commande
-          </Label>
-        </div>
-      }
-      footer={(filtered) => {
-        const sum = (pick: (r: AgencyPeriodRow) => number) => filtered.reduce((s, r) => s + pick(r.original), 0);
-        return (
-          <TableRow>
-            <TableCell colSpan={99} className="text-sm">
-              <span className="font-medium">Total : {formatNumber(sum((r) => r.orders))} commandes</span>
-              <span className="text-muted-foreground">
-                {" "}
-                · {formatNumber(sum((r) => r.acquisitions))} acquisitions · {formatNumber(sum((r) => r.migrations))} migrations ·{" "}
-                {formatMoney(sum((r) => r.amountCents), { round: true })}
-              </span>
-            </TableCell>
+    <div className="overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+      <Table>
+        <TableHeader className="bg-muted/40">
+          <TableRow className="hover:bg-transparent">
+            <TableHead className={cn(PINNED, PINNED_HEAD_TINT, "pl-11")}>Agence</TableHead>
+            <TableHead className={NUMERIC}>CDC</TableHead>
+            {types.map((type) => (
+              <TableHead key={type.id} className={NUMERIC}>
+                {type.name}
+              </TableHead>
+            ))}
+            {showTotal && <TableHead className={NUMERIC}>Total</TableHead>}
+            <TableHead>
+              <span className="sr-only">Actions</span>
+            </TableHead>
           </TableRow>
-        );
-      }}
-    />
+        </TableHeader>
+        <TableBody>
+          {summary.agencies.map((agency, index) => {
+            const open = expanded.has(agency.agencyId);
+            return (
+              <Fragment key={agency.agencyId}>
+                <TableRow
+                  className="group/row cursor-pointer"
+                  onClick={(event) => {
+                    const target = event.target as Element;
+                    // Buttons act for themselves, and clicks in their dialogs reach the row through React only.
+                    if (!event.currentTarget.contains(target) || target.closest("button")) return;
+                    toggle(agency.agencyId);
+                  }}
+                >
+                  <TableCell className={PINNED_CELL}>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => toggle(agency.agencyId)}
+                        aria-expanded={open}
+                        aria-label={`${open ? "Masquer" : "Afficher"} les utilisateurs de ${agency.name}`}
+                      >
+                        <ChevronRight className={cn("transition-transform", open && "rotate-90")} />
+                      </Button>
+                      <div className={PINNED_TEXT}>
+                        <div className="font-medium">{agency.name}</div>
+                        {agency.code && <div className="text-xs text-muted-foreground">{agency.code}</div>}
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell className={NUMERIC}>{formatNumber(attached[index])}</TableCell>
+                  <SalesCells line={agency} types={types} showTotal={showTotal} />
+                  <TableCell>
+                    <div className="flex items-center justify-end">
+                      <AgencyDialog
+                        agency={{ id: agency.agencyId, code: agency.code, name: agency.name }}
+                        trigger={
+                          <Button {...ICON_BUTTON} aria-label={`Modifier ${agency.name}`} title="Modifier">
+                            <Pencil />
+                          </Button>
+                        }
+                      />
+                      <ConfirmAction
+                        trigger={
+                          <Button {...ICON_BUTTON} aria-label={`Supprimer ${agency.name}`} title="Supprimer">
+                            <Trash2 />
+                          </Button>
+                        }
+                        title={`Supprimer « ${agency.name} » ?`}
+                        description="L'agence est retirée de vos agences ; ses utilisateurs restent, sans agence."
+                        action={removeAgencyAction.bind(null, agency.agencyId)}
+                      />
+                    </div>
+                  </TableCell>
+                </TableRow>
+                {open && <AgencyUsers agency={agency} types={types} showTotal={showTotal} users={users} columnCount={columnCount} />}
+              </Fragment>
+            );
+          })}
+        </TableBody>
+        <TableFooter>
+          <TableRow className="hover:bg-transparent">
+            <TableCell className={cn(PINNED, PINNED_HALF_TINT, "pl-11")}>Total</TableCell>
+            <TableCell className={NUMERIC}>{formatNumber(attached.reduce((sum, n) => sum + n, 0))}</TableCell>
+            <SalesCells line={summary} types={types} showTotal={showTotal} />
+            <TableCell />
+          </TableRow>
+        </TableFooter>
+      </Table>
+    </div>
   );
 }

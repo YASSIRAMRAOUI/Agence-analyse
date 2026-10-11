@@ -1,4 +1,4 @@
-import { ClipboardList, LayoutDashboard, Store, Upload, Users, type LucideIcon } from "lucide-react";
+import { FileSpreadsheet, LayoutDashboard, Package, Store, Target, Users, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   title: string;
@@ -14,17 +14,20 @@ export interface NavGroup {
 /** Sidebar entries. A new tab = a route folder under src/app + an entry here. */
 export const NAVIGATION: NavGroup[] = [
   {
-    label: "Analyse",
+    label: "Suivi",
     items: [
       { title: "Tableau de bord", href: "/", icon: LayoutDashboard },
       { title: "Agences", href: "/agences", icon: Store },
-      { title: "Vendeurs", href: "/vendeurs", icon: Users },
-      { title: "Commandes", href: "/commandes", icon: ClipboardList },
+      { title: "Utilisateurs", href: "/utilisateurs", icon: Users },
+      { title: "Forfaits", href: "/forfaits", icon: Package },
     ],
   },
   {
     label: "Données",
-    items: [{ title: "Imports", href: "/imports", icon: Upload }],
+    items: [
+      { title: "Objectifs", href: "/objectifs", icon: Target },
+      { title: "Rapport quotidien", href: "/imports", icon: FileSpreadsheet },
+    ],
   },
 ];
 
