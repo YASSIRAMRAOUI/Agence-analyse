@@ -25,7 +25,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Providers>
           <SidebarProvider>
             <AppSidebar />
-            <SidebarInset>
+            {/* Beside the sidebar, the content may shrink: a wide table then scrolls in its own frame instead of widening the page. */}
+            <SidebarInset className="min-w-0">
               <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur">
                 <SidebarTrigger className="-ml-1" />
                 <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
