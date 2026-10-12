@@ -132,63 +132,10 @@ export function buckets(range: DateRange, granularity: Granularity, coveredDays:
   return out;
 }
 
-export interface TimeRow {
-  counts: number[];
-  total: number;
-}
-
-export interface TimeTable {
-  buckets: Bucket[];
-  /** One line per agency, with the people who sold there: its users first (listed even without a sale). */
-  agencies: (TimeRow & { agencyId: number; name: string; sellers: (TimeRow & { sellerId: number | null; name: string; attached: boolean })[] })[];
-  totals: number[];
-  total: number;
-}
-
-/** Sales per day or week of each agency and, inside it, of each seller; `typeId` keeps one type de forfait. */
-export function timeTable(data: SalesData, granularity: Granularity, typeId: number | null = null): TimeTable {
-  const list = buckets(data.range, granularity, data.coveredDays);
-  const bucketOf = new Map<string, number>();
-  list.forEach((b, i) => {
-    for (let day = b.from; day <= b.to; day = addDays(day, 1)) bucketOf.set(day, i);
-  });
-  const empty = (): TimeRow => ({ counts: new Array<number>(list.length).fill(0), total: 0 });
-  const sellerById = new Map(data.sellers.map((s) => [s.id, s]));
-  const table: TimeTable = { buckets: list, agencies: [], totals: empty().counts, total: 0 };
-  const byAgency = new Map<number, TimeTable["agencies"][number]>();
-  const rows = new Map<string, TimeTable["agencies"][number]["sellers"][number]>();
-  const row = (agency: TimeTable["agencies"][number], sellerId: number | null) => {
-    const key = `${agency.agencyId}:${sellerId}`;
-    let seller = rows.get(key);
-    if (!seller) {
-      const known = sellerId == null ? undefined : sellerById.get(sellerId);
-      seller = { sellerId, name: known?.name ?? UNKNOWN_SELLER, attached: known?.agencyId === agency.agencyId, ...empty() };
-      rows.set(key, seller);
-      agency.sellers.push(seller);
-    }
-    return seller;
-  };
-  for (const a of data.agencies) {
-    const agency = { agencyId: a.id, name: a.name, sellers: [], ...empty() };
-    byAgency.set(a.id, agency);
-    table.agencies.push(agency);
-    for (const s of data.sellers) if (s.isActive && s.agencyId === a.id) row(agency, s.id);
-  }
-  for (const sale of data.sales.filter(keep(typeId))) {
-    const i = bucketOf.get(sale.day);
-    const agency = byAgency.get(sale.agencyId);
-    if (i === undefined || !agency) continue;
-    for (const target of [agency, row(agency, sale.sellerId)]) {
-      target.counts[i]++;
-      target.total++;
-    }
-    table.totals[i]++;
-    table.total++;
-  }
-  for (const agency of table.agencies) {
-    agency.sellers.sort((a, b) => Number(b.attached) - Number(a.attached) || b.total - a.total || a.name.localeCompare(b.name, "fr"));
-  }
-  return table;
+/** The same data over a shorter period: its sales and its covered days only. */
+export function within(data: SalesData, range: DateRange): SalesData {
+  const inside = (day: string) => day >= range.from && day <= range.to;
+  return { ...data, range, sales: data.sales.filter((s) => inside(s.day)), coveredDays: data.coveredDays.filter(inside) };
 }
 
 /**

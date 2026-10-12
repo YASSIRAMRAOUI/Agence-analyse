@@ -25,14 +25,14 @@ import {
   missingDaysLabel,
   monthFigures,
   objectivesView,
+  periodViews,
   shares,
   sideOfferIds,
-  timeView,
   type MonthFigures,
   type ObjectivesView,
 } from "@/features/dashboard/view";
 import { getLastImport } from "@/features/imports/queries";
-import { breakdown, designationCounts, overTime, summarize, timeTable, withoutTypes } from "@/features/sales/pivot";
+import { breakdown, designationCounts, overTime, summarize, withoutTypes } from "@/features/sales/pivot";
 import { getCoveredDays } from "@/features/orders/queries";
 import { getFollowedAgencies, getSales } from "@/features/sales/queries";
 import { WORKING_CALENDAR } from "@/features/tracking/calendar";
@@ -152,8 +152,8 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/">, "searchParams">)
             month={month}
             views={{
               forfait: forfaitView(summary, data.types, typeId),
-              day: timeView(timeTable(data, "day", typeId)),
-              week: timeView(timeTable(data, "week", typeId)),
+              day: periodViews(data, "day", typeId),
+              week: periodViews(data, "week", typeId),
             }}
           />
           {/* Side by side, the detail table sets the height of the row: the donut card fills it and its list scrolls. */}

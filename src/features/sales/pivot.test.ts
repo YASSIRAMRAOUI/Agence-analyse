@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breakdown, buckets, designationCounts, isoWeek, overTime, summarize, timeTable, UNKNOWN_SELLER, withoutTypes } from "./pivot";
+import { breakdown, buckets, designationCounts, isoWeek, overTime, summarize, UNKNOWN_SELLER, within, withoutTypes } from "./pivot";
 import type { Sale, SalesData } from "./queries";
 
 const [NORD, SUD] = [1, 2];
@@ -181,73 +181,31 @@ describe("summarize", () => {
   });
 });
 
-describe("timeTable", () => {
-  it("counts each agency and its people day by day", () => {
-    const table = timeTable(data, "day");
-    expect(table.buckets.map((b) => b.from)).toEqual([
-      "2026-10-01",
-      "2026-10-02",
-      "2026-10-03",
-      "2026-10-04",
-      "2026-10-05",
-      "2026-10-06",
-      "2026-10-07",
-      "2026-10-08",
-      "2026-10-09",
+describe("within", () => {
+  it("keeps the sales and the covered days of a shorter period", () => {
+    const week = within(data, { from: "2026-10-05", to: "2026-10-09" });
+    expect(week.range).toEqual({ from: "2026-10-05", to: "2026-10-09" });
+    expect(week.sales.map((sale) => sale.day).sort()).toEqual(["2026-10-05", "2026-10-05", "2026-10-05", "2026-10-06", "2026-10-09"]);
+    expect(week.coveredDays).toEqual(["2026-10-05", "2026-10-06", "2026-10-09"]);
+    // Everything else is the same data: the agencies and their users are still listed, even without a sale.
+    expect(week.agencies).toBe(data.agencies);
+    const summary = summarize(week);
+    expect(summary.agencies.map((a) => [a.name, a.total])).toEqual([
+      ["NORD", 3],
+      ["SUD", 2],
     ]);
-    expect(table.buckets.map((b) => b.covered)).toEqual([true, true, true, false, true, true, false, false, true]);
-    expect(table.totals).toEqual([3, 1, 1, 0, 3, 1, 0, 0, 1]);
-    expect(table.total).toBe(10);
-
-    const [nord, sud] = table.agencies;
-    expect(nord).toMatchObject({ agencyId: NORD, name: "NORD", counts: [3, 1, 0, 0, 1, 1, 0, 0, 1], total: 7 });
-    expect(sud).toMatchObject({ agencyId: SUD, name: "SUD", counts: [0, 0, 1, 0, 2, 0, 0, 0, 0], total: 3 });
-    expect(nord.sellers).toEqual([
-      { sellerId: SARA, name: "SARA ALAMI", attached: true, counts: [3, 0, 0, 0, 1, 1, 0, 0, 0], total: 5 },
-      { sellerId: OMAR, name: "OMAR BENNANI", attached: true, counts: [0, 0, 0, 0, 0, 0, 0, 0, 0], total: 0 },
-      { sellerId: LINA, name: "LINA CHRAIBI", attached: false, counts: [0, 1, 0, 0, 0, 0, 0, 0, 0], total: 1 },
-      { sellerId: YANIS, name: "YANIS DRISSI", attached: false, counts: [0, 0, 0, 0, 0, 0, 0, 0, 1], total: 1 },
-    ]);
-    expect(sud.sellers.map((s) => [s.sellerId, s.name, s.attached, s.total])).toEqual([
-      [LINA, "LINA CHRAIBI", true, 2],
-      [null, UNKNOWN_SELLER, false, 1],
+    expect(summary.agencies[0].sellers.map((seller) => [seller.name, seller.total])).toEqual([
+      ["SARA ALAMI", 2],
+      ["OMAR BENNANI", 0],
+      ["YANIS DRISSI", 1],
     ]);
   });
 
-  it("counts by week", () => {
-    const table = timeTable(data, "week");
-    expect(table.buckets.map((b) => [b.week, b.from, b.to, b.covered])).toEqual([
-      [40, "2026-10-01", "2026-10-04", true],
-      [41, "2026-10-05", "2026-10-09", true],
-    ]);
-    expect(table.totals).toEqual([5, 5]);
-    expect(table.agencies.map((a) => [a.name, a.counts, a.total])).toEqual([
-      ["NORD", [4, 3], 7],
-      ["SUD", [1, 2], 3],
-    ]);
-    expect(table.agencies[0].sellers.map((s) => [s.name, s.counts])).toEqual([
-      ["SARA ALAMI", [3, 2]],
-      ["OMAR BENNANI", [0, 0]],
-      ["LINA CHRAIBI", [1, 0]],
-      ["YANIS DRISSI", [0, 1]],
-    ]);
-  });
-
-  it("keeps a single offer on request", () => {
-    const table = timeTable(data, "week", FTTH);
-    expect(table.totals).toEqual([0, 3]);
-    expect(table.total).toBe(3);
-    expect(table.agencies.map((a) => [a.name, a.counts])).toEqual([
-      ["NORD", [0, 1]],
-      ["SUD", [0, 2]],
-    ]);
-    expect(table.agencies[0].sellers.map((s) => s.name)).toEqual(["SARA ALAMI", "OMAR BENNANI"]);
-  });
-
-  it("ignores a sale dated outside the period", () => {
-    const table = timeTable({ ...data, sales: [...sales(1, {}), ...sales(1, { day: "2026-10-10" }), ...sales(1, { day: "2026-09-30" })] }, "day");
-    expect(table.total).toBe(1);
-    expect(table.agencies[0].total).toBe(1);
+  it("is empty for a period without sale", () => {
+    const sunday = within(data, { from: "2026-10-04", to: "2026-10-04" });
+    expect(sunday.sales).toEqual([]);
+    expect(sunday.coveredDays).toEqual([]);
+    expect(summarize(sunday).total).toBe(0);
   });
 });
 

@@ -8,6 +8,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatNumber } from "@/lib/format";
 import { objectiveRows, type ObjectivesView } from "../view";
 import { ObjectivesTable } from "./objectives-table";
+import { UsersOption } from "./users-option";
 
 type Scope = "main" | "all";
 
@@ -21,6 +22,7 @@ export function ObjectivesCard({
   month: string;
 }) {
   const [scope, setScope] = useState<Scope>("main");
+  const [withUsers, setWithUsers] = useState(true);
   const all = scope === "all";
   const shown = view.columns.flatMap((column, i) => (all || column.main ? [i] : []));
   const uncounted = shown.map((i) => view.columns[i]).filter((column) => !column.counted);
@@ -49,12 +51,14 @@ export function ObjectivesCard({
               <ToggleGroupItem value="all">Tous les objectifs</ToggleGroupItem>
             </ToggleGroup>
           )}
-          <ExcelButton
-            fileName={`objectifs-${month.slice(0, 7)}`}
-            label="les objectifs du mois"
-            sheet={() => ({ name: "Objectifs", rows: objectiveRows(view, all) })}
-            className="ml-auto"
-          />
+          <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-2">
+            <UsersOption checked={withUsers} onChange={setWithUsers} />
+            <ExcelButton
+              fileName={`objectifs-${month.slice(0, 7)}`}
+              label="les objectifs du mois"
+              sheet={() => ({ name: "Objectifs", rows: objectiveRows(view, all, withUsers) })}
+            />
+          </div>
         </div>
         <ObjectivesTable view={view} shown={shown} />
         {uncounted.length > 0 && (

@@ -3,13 +3,14 @@
  * figures, chart series, tables and their Excel export. Pure functions (no
  * database, no clock): the components only render the result.
  */
-import type { Breakdown, Bucket, DesignationCount, SalesSummary, TimeSeries, TimeTable } from "@/features/sales/pivot";
+import { buckets, summarize, within, type Breakdown, type Bucket, type DesignationCount, type Granularity, type SalesSummary, type TimeSeries } from "@/features/sales/pivot";
+import type { SalesData } from "@/features/sales/queries";
 import { isWorkingDay, type CalendarConfig } from "@/features/tracking/calendar";
 import type { MeasureSet, TrackingReport } from "@/features/tracking/compute";
 import { leadColumns, measureOf, reportColumns, type ReportColumn } from "@/features/tracking/export";
 import { addDays, parseIso, type DateRange } from "@/lib/dates";
 import type { ExcelRow } from "@/lib/excel";
-import { formatDate, formatDayShort, formatWeekdayLong } from "@/lib/format";
+import { formatDayShort, formatWeekdayLong } from "@/lib/format";
 import { looseKey } from "@/lib/text";
 
 // --- Offers ------------------------------------------------------------------
@@ -29,8 +30,6 @@ export function sideOfferIds(types: readonly { id: number; name: string }[]): Se
 // --- Dates -------------------------------------------------------------------
 
 const monthShort = new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", month: "short" });
-/** Initial of each weekday, Sunday first (like `Date.getUTCDay`). */
-const WEEKDAY_LETTERS = ["D", "L", "M", "M", "J", "V", "S"];
 
 const dayOfMonth = (iso: string) => String(parseIso(iso).getUTCDate());
 
@@ -212,16 +211,8 @@ export function agencyBars(summary: SalesSummary, types: readonly { id: number; 
 
 export interface DetailColumn {
   key: string;
-  /** Offer name, day of the month or week ("S41"). */
+  /** Offer name. */
   label: string;
-  /** Small line above the label: the initial of the weekday. */
-  over?: string;
-  /** Small line under the label: the days of the week. */
-  under?: string;
-  /** Column header in the exported file. */
-  header: string;
-  /** False for a day or week without report: its cells are unknown, not zero. */
-  covered: boolean;
 }
 
 export interface DetailLine {
@@ -256,7 +247,7 @@ export function forfaitView(summary: SalesSummary, types: readonly { id: number;
   const shown = typeId == null ? types : types.filter((t) => t.id === typeId);
   const counts = (byType: Record<number, number>) => shown.map((t) => byType[t.id] ?? 0);
   return {
-    columns: shown.map((t) => ({ key: `t${t.id}`, label: t.name, header: t.name, covered: true })),
+    columns: shown.map((t) => ({ key: `t${t.id}`, label: t.name })),
     agencies: summary.agencies.map((agency) => ({
       key: String(agency.agencyId),
       name: agency.name,
@@ -276,49 +267,49 @@ export function forfaitView(summary: SalesSummary, types: readonly { id: number;
   };
 }
 
-/** Agencies and their people by day or by week, whichever the table was built with. */
-export function timeView(table: TimeTable): DetailView {
-  return {
-    columns: table.buckets.map((bucket): DetailColumn => {
-      if (bucket.week == null) {
-        return {
-          key: bucket.from,
-          label: dayOfMonth(bucket.from),
-          over: WEEKDAY_LETTERS[parseIso(bucket.from).getUTCDay()],
-          header: formatDate(bucket.from),
-          covered: bucket.covered,
-        };
-      }
-      const span = formatSpan(bucket.from, bucket.to);
-      return { key: bucket.from, label: `S${bucket.week}`, under: span, header: `S${bucket.week} (${span})`, covered: bucket.covered };
-    }),
-    agencies: table.agencies.map((agency) => ({
-      key: String(agency.agencyId),
-      name: agency.name,
-      counts: agency.counts,
-      total: agency.total,
-      people: agency.sellers.map((seller) => ({
-        key: personKey(seller.sellerId),
-        name: seller.name,
-        other: !seller.attached && seller.sellerId != null,
-        counts: seller.counts,
-        total: seller.total,
-      })),
-    })),
-    totals: table.totals,
-    total: table.total,
-    withTotal: true,
-  };
+export interface DetailPeriod {
+  /** First day of the day or of the week. */
+  key: string;
+  /** "ven. 9 oct.", "S41 · 5 → 9 oct." */
+  label: string;
+  /** Short form for a file or sheet name: "2026-10-09", "S41". */
+  slug: string;
+  view: DetailView;
 }
 
-/** The table as shown, every agency unfolded: one bold line per agency, one per person, and the total. */
-export function detailRows(view: DetailView): ExcelRow[] {
+/**
+ * The same table for each day, or each week, of the period that has a report:
+ * the agencies and their people by offer, over that day or week only.
+ */
+export function periodViews(data: SalesData, granularity: Granularity, typeId: number | null = null): DetailPeriod[] {
+  return buckets(data.range, granularity, data.coveredDays)
+    .filter((bucket) => bucket.covered)
+    .map((bucket) => ({
+      key: bucket.from,
+      label: bucketLabels(bucket).title,
+      slug: bucket.week == null ? bucket.from : `S${bucket.week}`,
+      view: forfaitView(summarize(within(data, { from: bucket.from, to: bucket.to }), typeId), data.types, typeId),
+    }));
+}
+
+/**
+ * The table as a sheet. With the users: every agency unfolded, one bold line
+ * per agency, one per person, and the total. Without: the agencies alone.
+ */
+export function detailRows(view: DetailView, withUsers = true): ExcelRow[] {
   const cells = (line: { counts: number[]; total: number }, bold: boolean): ExcelRow => [
-    // A day without report is left empty rather than written as zero.
-    ...line.counts.map((n, i) => ({ value: view.columns[i].covered ? n : null, bold })),
+    ...line.counts.map((n) => ({ value: n, bold })),
     ...(view.withTotal ? [{ value: line.total, bold: true }] : []),
   ];
-  const rows: ExcelRow[] = [["Agence", "Utilisateur", ...view.columns.map((c) => c.header), ...(view.withTotal ? ["Total"] : [])]];
+  const headers = [...view.columns.map((c) => c.label), ...(view.withTotal ? ["Total"] : [])];
+  if (!withUsers) {
+    return [
+      ["Agence", ...headers],
+      ...view.agencies.map((agency): ExcelRow => [agency.name, ...cells(agency, false)]),
+      [{ value: "Total", bold: true }, ...cells({ counts: view.totals, total: view.total }, true)],
+    ];
+  }
+  const rows: ExcelRow[] = [["Agence", "Utilisateur", ...headers]];
   for (const agency of view.agencies) {
     rows.push([{ value: agency.name, bold: true }, null, ...cells(agency, true)]);
     for (const person of agency.people) {
@@ -490,9 +481,10 @@ export function objectivesView(report: TrackingReport): ObjectivesView | null {
 /**
  * The objectives table as a sheet: for each objective its sales, its objective
  * and the projected rate, one bold line per agency, one per user, and the total.
- * `all` false keeps the main objectives only, like the table on screen.
+ * `all` false keeps the main objectives only, like the table on screen;
+ * `withUsers` false keeps the agencies alone.
  */
-export function objectiveRows(view: ObjectivesView, all: boolean): ExcelRow[] {
+export function objectiveRows(view: ObjectivesView, all: boolean, withUsers = true): ExcelRow[] {
   const shown = view.columns.flatMap((column, i) => (all || column.main ? [{ column, i }] : []));
   const cells = (line: ObjectiveLine, bold: boolean): ExcelRow =>
     shown.flatMap(({ i }) => {
@@ -503,9 +495,15 @@ export function objectiveRows(view: ObjectivesView, all: boolean): ExcelRow[] {
         { value: cell?.projectedRate, bold, format: "0%" },
       ];
     });
-  const rows: ExcelRow[] = [
-    ["Agence", "Utilisateur", ...shown.flatMap(({ column }) => [`${column.name} réalisé`, `${column.name} objectif`, `${column.name} TRO prévu`])],
-  ];
+  const headers = shown.flatMap(({ column }) => [`${column.name} réalisé`, `${column.name} objectif`, `${column.name} TRO prévu`]);
+  if (!withUsers) {
+    return [
+      ["Agence", ...headers],
+      ...view.agencies.map((agency): ExcelRow => [agency.name, ...cells(agency, false)]),
+      [{ value: "Total", bold: true }, ...cells(view.total, true)],
+    ];
+  }
+  const rows: ExcelRow[] = [["Agence", "Utilisateur", ...headers]];
   for (const agency of view.agencies) {
     rows.push([{ value: agency.name, bold: true }, null, ...cells(agency, true)]);
     for (const member of agency.members) rows.push([agency.name, member.name, ...cells(member, false)]);

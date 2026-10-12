@@ -61,7 +61,7 @@ Rules worth knowing:
 
 | Tab | Content |
 | --- | --- |
-| **Tableau de bord** | One month, optionally one forfait: sales of the month, of the last day and of the week; sales per day or per week by agency (chart); sales per agency by forfait (chart); the detail table agency → user, by forfait, by day or by week; beside it a donut by forfait for all the agencies or the one chosen, listing each forfait's désignations with their exact figures; and, when the month has objectives, realised / objective and the projected rate per agency and user (the main objectives, or all of them). Every table downloads as an Excel file. |
+| **Tableau de bord** | One month, optionally one forfait: sales of the month, of the last day and of the week; sales per day or per week by agency (chart); sales per agency by forfait (chart); the detail table agency → user by forfait, for the month, a chosen day or a chosen week; beside it a donut by forfait for all the agencies or the one chosen, listing each forfait's désignations with their exact figures; and, when the month has objectives, realised / objective and the projected rate per agency and user (the main objectives, or all of them). Every table downloads as an Excel file. |
 | **Agences** | My agencies only: name, number of users, sales by forfait over any period (presets or custom dates, one forfait or all). Click an agency to see the users who work there and what each sold; add, edit or remove an agency; associate or remove a user. |
 | **Utilisateurs** | The users, their login and their agency: add, edit, merge (two spellings of the same person), delete. |
 | **Forfaits** | The list « Désignation · Offre · Forfait »: add, edit, delete; offers sold but missing from the list are shown to be added. |

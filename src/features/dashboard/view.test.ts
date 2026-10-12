@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { overTime, summarize, timeTable, UNKNOWN_SELLER, type Breakdown, type TimeSeries } from "@/features/sales/pivot";
+import { overTime, summarize, UNKNOWN_SELLER, type Breakdown, type TimeSeries } from "@/features/sales/pivot";
 import type { Sale, SalesData } from "@/features/sales/queries";
 import { monthProgress, WORKING_CALENDAR } from "@/features/tracking/calendar";
 import { computeTracking, type IndicatorDef, type OrderFact, type TrackingInput } from "@/features/tracking/compute";
@@ -19,9 +19,9 @@ import {
   ALL_AGENCIES,
   objectiveRows,
   objectivesView,
+  periodViews,
   shares,
   sideOfferIds,
-  timeView,
 } from "./view";
 
 const [NORD, SUD] = [1, 2];
@@ -265,8 +265,8 @@ describe("detail table", () => {
   it("shows the agencies and their people by offer", () => {
     const view = forfaitView(summarize(data), data.types);
     expect(view.columns).toEqual([
-      { key: `t${PSP}`, label: "PSP", header: "PSP", covered: true },
-      { key: `t${FTTH}`, label: "FTTH", header: "FTTH", covered: true },
+      { key: `t${PSP}`, label: "PSP" },
+      { key: `t${FTTH}`, label: "FTTH" },
     ]);
     expect(view.agencies).toEqual([
       {
@@ -308,52 +308,87 @@ describe("detail table", () => {
     expect(plain(detailRows(view)).at(-1)).toEqual(["Total", null, 3]);
   });
 
-  it("heads the days with their number and weekday", () => {
-    const view = timeView(timeTable(data, "day"));
-    expect(view.columns).toHaveLength(9);
-    expect(view.columns[0]).toEqual({ key: "2026-10-01", label: "1", over: "J", header: "01/10/2026", covered: true });
-    expect(view.columns.map((c) => c.over).join("")).toBe("JVSDLMMJV");
-    expect(view.columns.filter((c) => !c.covered).map((c) => c.label)).toEqual(["3", "4", "7", "8"]);
-    expect(view.agencies[0]).toMatchObject({ name: "NORD", counts: [3, 1, 0, 0, 0, 0, 0, 0, 1], total: 5 });
-    expect(view.agencies[0].people.map((p) => [p.name, p.other, p.total])).toEqual([
-      ["SARA ALAMI", false, 4],
+  it("gives the same table for each day that has a report", () => {
+    const days = periodViews(data, "day");
+    // The 3rd, 4th, 7th and 8th have no report: they cannot be chosen.
+    expect(days.map((d) => [d.key, d.label, d.slug])).toEqual([
+      ["2026-10-01", "jeu. 1 oct.", "2026-10-01"],
+      ["2026-10-02", "ven. 2 oct.", "2026-10-02"],
+      ["2026-10-05", "lun. 5 oct.", "2026-10-05"],
+      ["2026-10-06", "mar. 6 oct.", "2026-10-06"],
+      ["2026-10-09", "ven. 9 oct.", "2026-10-09"],
+    ]);
+    // The columns are those of the month, whatever was sold that day.
+    expect(days.every((d) => d.view.columns.map((c) => c.label).join() === "PSP,FTTH")).toBe(true);
+
+    const first = days[0].view;
+    expect(first.agencies.map((a) => [a.name, a.counts, a.total])).toEqual([
+      ["NORD", [3, 0], 3],
+      ["SUD", [0, 0], 0],
+    ]);
+    // The users of an agency are listed even on a day without sale; a visitor only when they sold.
+    expect(first.agencies[0].people.map((person) => [person.name, person.total])).toEqual([
+      ["SARA ALAMI", 3],
+      ["OMAR BENNANI", 0],
+    ]);
+    expect(first).toMatchObject({ totals: [3, 0], total: 3, withTotal: true });
+    expect(days.at(-1)!.view).toMatchObject({ totals: [4, 1], total: 5 });
+    // The days add up to the month.
+    expect(days.reduce((sum, d) => sum + d.view.total, 0)).toBe(summarize(data).total);
+  });
+
+  it("gives the same table for each week", () => {
+    const weeks = periodViews(data, "week");
+    expect(weeks.map((w) => [w.key, w.label, w.slug])).toEqual([
+      ["2026-10-01", "S40 · 1 → 4 oct.", "S40"],
+      ["2026-10-05", "S41 · 5 → 9 oct.", "S41"],
+    ]);
+    expect(weeks[0].view.agencies[0]).toMatchObject({ name: "NORD", counts: [4, 0], total: 4 });
+    expect(weeks[0].view.agencies[0].people.map((person) => [person.name, person.other, person.total])).toEqual([
+      ["SARA ALAMI", false, 3],
       ["OMAR BENNANI", false, 0],
       ["LINA CHRAIBI", true, 1],
     ]);
-    expect(view).toMatchObject({ totals: [3, 1, 0, 0, 2, 1, 0, 0, 5], total: 12, withTotal: true });
+    expect(weeks[1].view).toMatchObject({ totals: [5, 3], total: 8 });
+    expect(weeks.reduce((sum, w) => sum + w.view.total, 0)).toBe(summarize(data).total);
   });
 
-  it("heads the weeks with their number and days", () => {
-    const view = timeView(timeTable(data, "week"));
-    expect(view.columns).toEqual([
-      { key: "2026-10-01", label: "S40", under: "1 → 4 oct.", header: "S40 (1 → 4 oct.)", covered: true },
-      { key: "2026-10-05", label: "S41", under: "5 → 9 oct.", header: "S41 (5 → 9 oct.)", covered: true },
-    ]);
+  it("keeps one offer on request, and leaves out a week without report", () => {
+    const fibre = periodViews(data, "week", FTTH);
+    expect(fibre[1].view.columns.map((c) => c.label)).toEqual(["FTTH"]);
+    expect(fibre[1].view).toMatchObject({ totals: [3], total: 3, withTotal: false });
+    expect(fibre[0].view.total).toBe(0);
+
+    const lateReports = periodViews({ ...data, coveredDays: ["2026-10-06", "2026-10-09"] }, "week");
+    expect(lateReports.map((w) => w.slug)).toEqual(["S41"]);
+    expect(periodViews({ ...data, coveredDays: [] }, "day")).toEqual([]);
   });
 
   it("exports what the table shows, every agency unfolded", () => {
-    const rows = detailRows(timeView(timeTable(data, "week")));
+    const rows = detailRows(periodViews(data, "week")[1].view);
     expect(plain(rows)).toEqual([
-      ["Agence", "Utilisateur", "S40 (1 → 4 oct.)", "S41 (5 → 9 oct.)", "Total"],
-      ["NORD", null, 4, 1, 5],
-      ["NORD", "SARA ALAMI", 3, 1, 4],
+      ["Agence", "Utilisateur", "PSP", "FTTH", "Total"],
+      ["NORD", null, 0, 1, 1],
+      ["NORD", "SARA ALAMI", 0, 1, 1],
       ["NORD", "OMAR BENNANI", 0, 0, 0],
-      ["NORD", "LINA CHRAIBI (autre)", 1, 0, 1],
-      ["SUD", null, 0, 7, 7],
-      ["SUD", "LINA CHRAIBI", 0, 6, 6],
-      ["SUD", UNKNOWN_SELLER, 0, 1, 1],
-      ["Total", null, 4, 8, 12],
+      ["SUD", null, 5, 2, 7],
+      ["SUD", "LINA CHRAIBI", 4, 2, 6],
+      ["SUD", UNKNOWN_SELLER, 1, 0, 1],
+      ["Total", null, 5, 3, 8],
     ]);
     // The lines of agencies and the total are bold, like the totals of every line.
     expect(rows[1][0]).toEqual({ value: "NORD", bold: true });
-    expect(rows[2]).toEqual(["NORD", "SARA ALAMI", { value: 3, bold: false }, { value: 1, bold: false }, { value: 4, bold: true }]);
+    expect(rows[2]).toEqual(["NORD", "SARA ALAMI", { value: 0, bold: false }, { value: 1, bold: false }, { value: 1, bold: true }]);
     expect(rows.at(-1)![0]).toEqual({ value: "Total", bold: true });
-  });
-
-  it("leaves the days without report empty in the export", () => {
-    const rows = detailRows(timeView(timeTable(data, "day")));
-    expect(rows[0].slice(0, 4)).toEqual(["Agence", "Utilisateur", "01/10/2026", "02/10/2026"]);
-    expect(plain(rows)[1]).toEqual(["NORD", null, 3, 1, null, null, 0, 0, null, null, 1, 5]);
+    // Without the users: the agencies alone, and no column for a user.
+    expect(plain(detailRows(periodViews(data, "week")[1].view, false))).toEqual([
+      ["Agence", "PSP", "FTTH", "Total"],
+      ["NORD", 0, 1, 1],
+      ["SUD", 5, 2, 7],
+      ["Total", 5, 3, 8],
+    ]);
+    // Someone who sold at an agency that is not theirs is marked.
+    expect(plain(detailRows(periodViews(data, "week")[0].view))[4]).toEqual(["NORD", "LINA CHRAIBI (autre)", 1, 0, 1]);
   });
 });
 
@@ -496,6 +531,13 @@ describe("objectivesView", () => {
     ]);
     // The rate is a fraction shown as a percentage.
     expect(main[1][4]).toEqual({ value: (10 * 27) / (8 * 81), bold: true, format: "0%" });
+    // Without the users: one line per agency and the total.
+    expect(plain(objectiveRows(view, false, false)).map((row) => row.slice(0, 4))).toEqual([
+      ["Agence", "PSP réalisé", "PSP objectif", "PSP TRO prévu"],
+      ["NORD", 10, 81, (10 * 27) / (8 * 81)],
+      ["SUD", 0, null, null],
+      ["Total", 10, 81, (10 * 27) / (8 * 81)],
+    ]);
     // Every objective on request.
     expect(objectiveRows(view, true)[0]).toHaveLength(2 + 4 * 3);
     expect(objectiveRows(view, true)[0].slice(5, 8)).toEqual(["FLEXI réalisé", "FLEXI objectif", "FLEXI TRO prévu"]);
