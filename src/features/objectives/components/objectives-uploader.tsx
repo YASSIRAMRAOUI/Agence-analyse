@@ -45,12 +45,12 @@ function isOutcome(value: unknown): value is ObjectivesOutcome {
   return outcome.ok === false && typeof outcome.error === "string";
 }
 
-async function send(file: File, month: string, dryRun: boolean): Promise<ObjectivesOutcome> {
+async function send(endpoint: string, file: File, month: string, dryRun: boolean): Promise<ObjectivesOutcome> {
   const form = new FormData();
   form.append("file", file);
   form.append("month", month);
   try {
-    const response = await fetch(`/api/objectifs${dryRun ? "?dryRun=1" : ""}`, { method: "POST", body: form });
+    const response = await fetch(`${endpoint}${dryRun ? "?dryRun=1" : ""}`, { method: "POST", body: form });
     const outcome: unknown = await response.json();
     return isOutcome(outcome) ? outcome : { ok: false, error: NO_ANSWER };
   } catch {
@@ -62,7 +62,17 @@ async function send(file: File, month: string, dryRun: boolean): Promise<Objecti
  * Upload of the objectives workbook of a month: the file is analysed as soon
  * as it is chosen, and nothing is saved before « Enregistrer ».
  */
-export function ObjectivesUploader() {
+export function ObjectivesUploader({
+  endpoint = "/api/objectifs",
+  page = "/objectifs",
+  title = "Importer les objectifs du mois",
+}: {
+  /** Route the workbook is sent to. */
+  endpoint?: string;
+  /** Page shown once the file is saved, on its month. */
+  page?: string;
+  title?: string;
+} = {}) {
   const router = useRouter();
   const monthId = useId();
   // The server does not know the viewer's clock: the default month appears once the page runs in the browser.
@@ -88,7 +98,7 @@ export function ObjectivesUploader() {
       return;
     }
     setBusy("analyzing");
-    const outcome = await send(target, forMonth, true);
+    const outcome = await send(endpoint, target, forMonth, true);
     if (request !== latest.current) return;
     setBusy(null);
     setPreview(outcome.ok ? outcome.preview : null);
@@ -119,7 +129,7 @@ export function ObjectivesUploader() {
     const request = ++latest.current;
     setBusy("saving");
     setError(null);
-    const outcome = await send(file, month, false);
+    const outcome = await send(endpoint, file, month, false);
     if (request !== latest.current) return;
     setBusy(null);
     if (!outcome.ok) {
@@ -132,7 +142,7 @@ export function ObjectivesUploader() {
         description: `${formatMonth(outcome.preview.month)} · ${plural(outcome.preview.rows.length, "utilisateur", "utilisateurs")}`,
       });
       // Show the month that was just saved.
-      router.push(`/objectifs?mois=${month}`, { scroll: false });
+      router.push(`${page}?mois=${month}`, { scroll: false });
       router.refresh();
       reset();
     }
@@ -141,7 +151,7 @@ export function ObjectivesUploader() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Importer les objectifs du mois</CardTitle>
+        <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4">
         <div className="grid gap-1.5 justify-self-start">

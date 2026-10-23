@@ -1,4 +1,4 @@
-import { FileSpreadsheet, LayoutDashboard, Package, Store, Target, Users, type LucideIcon } from "lucide-react";
+import { FileSpreadsheet, LayoutDashboard, Package, Store, Target, Users, UsersRound, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   title: string;
@@ -20,6 +20,7 @@ export const NAVIGATION: NavGroup[] = [
       { title: "Agences", href: "/agences", icon: Store },
       { title: "Utilisateurs", href: "/utilisateurs", icon: Users },
       { title: "Forfaits", href: "/forfaits", icon: Package },
+      { title: "Autres équipes", href: "/equipes", icon: UsersRound },
     ],
   },
   {

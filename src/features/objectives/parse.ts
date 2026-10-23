@@ -15,6 +15,8 @@ export interface ObjectiveLine {
   agencyCode: string | null;
   seller: string;
   login: string | null;
+  /** « DSM »: the supervisor of the line, when the sheet has that column. */
+  supervisor: string | null;
   /** One value per objective column. */
   values: (number | null)[];
 }
@@ -50,6 +52,7 @@ interface Header {
   seller: number;
   code: number | undefined;
   login: number | undefined;
+  supervisor: number | undefined;
   /** Header labels as written, by column index. */
   labels: (string | null)[];
 }
@@ -95,7 +98,7 @@ function findHeader(data: Rows): Header | null {
     const agency = first(AGENCY_HEADERS);
     const seller = first(SELLER_HEADERS);
     if (agency !== undefined && seller !== undefined) {
-      return { row: r, agency, seller, code: columns.get("code pos"), login: columns.get("login"), labels };
+      return { row: r, agency, seller, code: columns.get("code pos"), login: columns.get("login"), supervisor: columns.get("dsm"), labels };
     }
   }
   return null;
@@ -173,7 +176,7 @@ function readLines(data: Rows, header: Header, parsed: ParsedObjectives) {
       continue;
     }
     seen.set(key, row);
-    parsed.lines.push({ row, agency, agencyCode, seller, login: at(cells, header.login), values: valueColumns.map((c) => numeric(cells[c])) });
+    parsed.lines.push({ row, agency, agencyCode, seller, login: at(cells, header.login), supervisor: at(cells, header.supervisor), values: valueColumns.map((c) => numeric(cells[c])) });
   }
   if (incomplete.length > 0) {
     const list = incomplete.length > 8 ? `${incomplete.slice(0, 8).join(", ")}…` : incomplete.join(", ");

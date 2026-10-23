@@ -47,7 +47,7 @@ const INDICATOR_DEFAULTS: IndicatorDefault[] = [
   },
   { name: "I-DAR", columns: ["I-DAR", "IDAR"], types: ["IDAR"], isMain: true, inHome: true },
   { name: "I-BOX 5G", columns: ["I-BOX 5G", "5G"], types: ["5G"], isMain: true, inHome: true },
-  { name: "FTTH", columns: ["FTTH"], types: ["FTTH"], isMain: true, inHome: true },
+  { name: "FTTH", columns: ["FTTH", "FO"], types: ["FTTH"], isMain: true, inHome: true },
   { name: "ADSL", columns: ["ADSL raccordé", "ADSL"], types: ["ADSL"], isMain: true, inHome: true },
   {
     name: "Migration inter-home",

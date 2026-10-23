@@ -71,8 +71,8 @@ export async function getCoveredDaysIn(db: Db, range: DateRange): Promise<string
   return rows.map((r) => r.day);
 }
 
-export async function getSales(db: Db, range: DateRange): Promise<SalesData> {
-  const followed = await getFollowedAgencies(db);
+/** The forfaits list, and how an order's « Offre » is recognised in it. */
+export async function getCatalog(db: Db) {
   const types = await getProductTypes(db);
   const planRows = await db
     .select({ id: plans.id, typeId: plans.productTypeId, name: plans.name })
@@ -89,6 +89,12 @@ export async function getSales(db: Db, range: DateRange): Promise<SalesData> {
     if (!lineOf.has(offer)) lineOf.set(offer, byKey.get(offerKey(offer)));
     return lineOf.get(offer);
   };
+  return { types, plans: planRows, offers: offerRows.map(({ id, designation, typeId, planId }) => ({ id, designation, typeId, planId })), classify };
+}
+
+export async function getSales(db: Db, range: DateRange): Promise<SalesData> {
+  const followed = await getFollowedAgencies(db);
+  const { types, plans: planRows, offers: offerRows, classify } = await getCatalog(db);
 
   const sales: Sale[] = [];
   const unknown = new Map<string, number>();
@@ -137,7 +143,7 @@ export async function getSales(db: Db, range: DateRange): Promise<SalesData> {
     agencies: followed,
     types,
     plans: planRows,
-    offers: offerRows.map(({ id, designation, typeId, planId }) => ({ id, designation, typeId, planId })),
+    offers: offerRows,
     sellers: sellerRows,
     sales,
     unknownOffers: [...unknown].map(([offer, n]) => ({ offer, orders: n })).sort((a, b) => b.orders - a.orders),

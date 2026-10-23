@@ -65,6 +65,16 @@ export interface ObjectivesImportMeta {
   }[];
 }
 
+/** The team file of another supervisor, kept to show what his team did (see src/features/teams). */
+export interface TeamImportMeta {
+  kind: "team";
+  /** « DSM » of the file, or the file name when the sheet has none. */
+  supervisor: string;
+  /** Headers of the objective columns, as written in the file. */
+  columns: string[];
+  rows: { agency: string; seller: string; login: string | null; values: (number | null)[] }[];
+}
+
 /** One uploaded file. Raw content is kept so data can be re-parsed later (base64 for a workbook). */
 export const imports = pgTable(
   "imports",
@@ -85,7 +95,7 @@ export const imports = pgTable(
     stats: jsonb("stats").$type<ImportStats>(),
     checks: jsonb("checks").$type<ImportCheck[]>().notNull().default([]),
     warnings: jsonb("warnings").$type<string[]>().notNull().default([]),
-    meta: jsonb("meta").$type<ImportMeta | ObjectivesImportMeta>(),
+    meta: jsonb("meta").$type<ImportMeta | ObjectivesImportMeta | TeamImportMeta>(),
     rawContent: text("raw_content").notNull(),
   },
   (t) => [

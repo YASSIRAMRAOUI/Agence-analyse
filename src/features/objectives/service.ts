@@ -190,7 +190,7 @@ export async function runObjectivesImport(db: Db, request: ObjectivesRequest, { 
       const users = await applyUsers(tx, kept, month);
       const rows = meta.rows.filter((_, i) => !users.duplicates.has(kept[i].line));
       if (sameFile) {
-        const stored = sameFile.meta && "kind" in sameFile.meta ? sameFile.meta : null;
+        const stored = sameFile.meta && "kind" in sameFile.meta && sameFile.meta.kind === "objectives" ? sameFile.meta : null;
         if (sameFile.id === previous?.id && stored && sameContent(stored, { ...meta, rows })) {
           throw new Rollback({ importId: sameFile.id, ...users }, true);
         }
@@ -322,7 +322,7 @@ async function projectMonth(db: Db, month: string): Promise<void> {
     .where(and(eq(imports.dataset, OBJECTIVES_DATASET), eq(imports.periodStart, month)))
     .orderBy(desc(imports.importedAt), desc(imports.id))
     .limit(1);
-  const meta = latest?.meta && "kind" in latest.meta ? latest.meta : null;
+  const meta = latest?.meta && "kind" in latest.meta && latest.meta.kind === "objectives" ? latest.meta : null;
   if (latest && meta) {
     const indicatorIds = new Map((await db.select({ id: indicators.id, name: indicators.name }).from(indicators)).map((i) => [looseKey(i.name), i.id]));
     const columnIds: number[] = [];
@@ -395,7 +395,7 @@ export async function listObjectivesUploads(db: Db): Promise<ObjectivesUpload[]>
   return rows.map(({ meta, ...row }) => {
     const inForce = !months.has(row.month);
     months.add(row.month);
-    return { ...row, columns: meta && "kind" in meta ? meta.columns.map(indicatorName) : [], inForce };
+    return { ...row, columns: meta && "kind" in meta && meta.kind === "objectives" ? meta.columns.map(indicatorName) : [], inForce };
   });
 }
 

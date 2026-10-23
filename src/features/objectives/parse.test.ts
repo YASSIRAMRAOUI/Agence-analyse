@@ -31,8 +31,8 @@ describe("parseObjectives", () => {
     expect(parsed.sheet).toBe("Objectifs");
     expect(parsed.columns).toEqual(["PSP V", "I-DAR", "FTTH"]);
     expect(parsed.lines).toEqual([
-      { row: 5, agency: "NORD", agencyCode: "N1", seller: "SARA ALAMI", login: "s.alami", values: [50, 5, 2] },
-      { row: 6, agency: "SUD", agencyCode: "S1", seller: "OMAR BENNANI", login: "o.bennani", values: [40, null, 1] },
+      { row: 5, agency: "NORD", agencyCode: "N1", seller: "SARA ALAMI", login: "s.alami", supervisor: null, values: [50, 5, 2] },
+      { row: 6, agency: "SUD", agencyCode: "S1", seller: "OMAR BENNANI", login: "o.bennani", supervisor: null, values: [40, null, 1] },
     ]);
     expect(parsed.warnings).toEqual([]);
   });
@@ -47,14 +47,20 @@ describe("parseObjectives", () => {
     );
     expect(parsed.columns).toEqual(["PSP"]);
     expect(parsed.lines).toEqual([
-      { row: 2, agency: "Nord", agencyCode: "N1", seller: "Sara Alami", login: "s.alami", values: [50] },
-      { row: 3, agency: "Sud", agencyCode: null, seller: "Omar Bennani", login: null, values: [40] },
+      { row: 2, agency: "Nord", agencyCode: "N1", seller: "Sara Alami", login: "s.alami", supervisor: null, values: [50] },
+      { row: 3, agency: "Sud", agencyCode: null, seller: "Omar Bennani", login: null, supervisor: null, values: [40] },
     ]);
   });
 
   it("works without the optional columns", async () => {
     const parsed = await parseObjectives(workbook([["Agence", "Utilisateur", "PSP"], ["NORD", "SARA ALAMI", 50]]));
-    expect(parsed.lines).toEqual([{ row: 2, agency: "NORD", agencyCode: null, seller: "SARA ALAMI", login: null, values: [50] }]);
+    expect(parsed.lines).toEqual([{ row: 2, agency: "NORD", agencyCode: null, seller: "SARA ALAMI", login: null, supervisor: null, values: [50] }]);
+  });
+
+  it("reads the supervisor of each line from a DSM column, which is not an objective", async () => {
+    const parsed = await parseObjectives(workbook([["PDV", "DSM", "Nom & Prénom", "PSP"], ["NORD", " Karim Sup ", "SARA ALAMI", 50]]));
+    expect(parsed.columns).toEqual(["PSP"]);
+    expect(parsed.lines[0].supervisor).toBe("Karim Sup");
   });
 
   it("takes the numeric columns as objectives and skips a text column with a warning", async () => {
