@@ -3,7 +3,7 @@
  * figures, chart series, tables and their Excel export. Pure functions (no
  * database, no clock): the components only render the result.
  */
-import { buckets, summarize, within, type Breakdown, type Bucket, type DesignationCount, type Granularity, type SalesSummary, type TimeSeries } from "@/features/sales/pivot";
+import { buckets, summarize, within, withoutTypes, type Breakdown, type Bucket, type DesignationCount, type Granularity, type SalesSummary, type TimeSeries } from "@/features/sales/pivot";
 import type { SalesData } from "@/features/sales/queries";
 import { isWorkingDay, type CalendarConfig } from "@/features/tracking/calendar";
 import type { MeasureSet, TrackingReport } from "@/features/tracking/compute";
@@ -208,6 +208,28 @@ export function agencyBars(summary: SalesSummary, types: readonly { id: number; 
 }
 
 // --- Detail table ------------------------------------------------------------
+
+/** The two columns PSP is shown in: its forfait 49, and every other forfait. */
+const PSP_ENTRY = { id: -1, name: "PSP49" };
+const PSP_ABOVE = { id: -2, name: "PSP 69+" };
+
+/**
+ * The sales as the detail table counts them: PSP split into PSP49 and PSP 69+
+ * (both in its place among the offers), and only `typeId` when one offer is chosen.
+ */
+export function detailData(data: SalesData, typeId: number | null = null): SalesData {
+  const kept = typeId == null ? data : withoutTypes(data, new Set(data.types.filter((t) => t.id !== typeId).map((t) => t.id)));
+  const psp = kept.types.find((t) => looseKey(t.name) === "psp");
+  if (!psp) return kept;
+  const entry = new Set(kept.plans.filter((p) => p.typeId === psp.id && looseKey(p.name) === "49").map((p) => p.id));
+  return {
+    ...kept,
+    types: kept.types.flatMap((t) => (t.id === psp.id ? [PSP_ENTRY, PSP_ABOVE] : [t])),
+    sales: kept.sales.map((sale) =>
+      sale.typeId === psp.id ? { ...sale, typeId: sale.planId != null && entry.has(sale.planId) ? PSP_ENTRY.id : PSP_ABOVE.id } : sale,
+    ),
+  };
+}
 
 export interface DetailColumn {
   key: string;

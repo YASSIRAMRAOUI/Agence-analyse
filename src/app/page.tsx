@@ -25,6 +25,7 @@ import {
   missingDaysLabel,
   monthFigures,
   objectivesView,
+  detailData,
   periodViews,
   shares,
   sideOfferIds,
@@ -122,6 +123,8 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/">, "searchParams">)
   const typeId = requestedType != null && data.types.some((t) => t.id === requestedType) ? requestedType : null;
 
   const summary = summarize(data, typeId);
+  // The detail table shows PSP in two columns: PSP49 and PSP 69+.
+  const byForfait = detailData(data, typeId);
   const daily = overTime(data, "day", "agency", typeId);
   const weekly = overTime(data, "week", "agency", typeId);
 
@@ -151,9 +154,9 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/">, "searchParams">)
           <DetailTable
             month={month}
             views={{
-              forfait: forfaitView(summary, data.types, typeId),
-              day: periodViews(data, "day", typeId),
-              week: periodViews(data, "week", typeId),
+              forfait: forfaitView(summarize(byForfait), byForfait.types),
+              day: periodViews(byForfait, "day"),
+              week: periodViews(byForfait, "week"),
             }}
           />
           {/* Side by side, the detail table sets the height of the row: the donut card fills it and its list scrolls. */}

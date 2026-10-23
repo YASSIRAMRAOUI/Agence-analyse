@@ -9,6 +9,7 @@ import {
   axisTicks,
   colorSlots,
   daysWithoutReport,
+  detailData,
   designationRows,
   detailRows,
   evolution,
@@ -661,5 +662,44 @@ describe("shares", () => {
       ["Agence", "Offre", "Forfait", "Désignation", "Ventes"],
       ["NORD", "PSP", null, "Forfait 49", 3],
     ]);
+  });
+});
+
+describe("detailData", () => {
+  const P49 = 501;
+  const P99 = 502;
+  const withPlans: SalesData = {
+    ...data,
+    plans: [
+      { id: P49, typeId: PSP, name: "49" },
+      { id: P99, typeId: PSP, name: "99" },
+    ],
+    sales: [...sales(3, { planId: P49 }), ...sales(2, { planId: P99 }), ...sales(1, { planId: null }), ...sales(4, { typeId: FTTH, agencyId: SUD, sellerId: LINA })],
+  };
+
+  it("splits PSP into PSP49 and PSP 69+, in its place among the offers", () => {
+    const split = detailData(withPlans);
+    expect(split.types.map((t) => t.name)).toEqual(["PSP49", "PSP 69+", "FTTH"]);
+    const view = forfaitView(summarize(split), split.types);
+    expect(view.columns.map((c) => c.label)).toEqual(["PSP49", "PSP 69+", "FTTH"]);
+    // A PSP sale without forfait goes with the forfaits above 49.
+    expect(view.totals).toEqual([3, 3, 4]);
+    expect(view.total).toBe(10);
+    expect(view.agencies[0]).toMatchObject({ name: "NORD", counts: [3, 3, 0], total: 6 });
+  });
+
+  it("keeps the chosen offer only, PSP still in two columns", () => {
+    const psp = detailData(withPlans, PSP);
+    expect(psp.types.map((t) => t.name)).toEqual(["PSP49", "PSP 69+"]);
+    expect(forfaitView(summarize(psp), psp.types)).toMatchObject({ totals: [3, 3], total: 6, withTotal: true });
+    const fibre = detailData(withPlans, FTTH);
+    expect(fibre.types.map((t) => t.name)).toEqual(["FTTH"]);
+    expect(forfaitView(summarize(fibre), fibre.types)).toMatchObject({ totals: [4], total: 4, withTotal: false });
+  });
+
+  it("counts the days and weeks the same way", () => {
+    const weeks = periodViews(detailData(withPlans), "week");
+    expect(weeks[0].view.columns.map((c) => c.label)).toEqual(["PSP49", "PSP 69+", "FTTH"]);
+    expect(weeks.reduce((sum, w) => sum + w.view.total, 0)).toBe(10);
   });
 });
