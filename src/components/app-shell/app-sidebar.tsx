@@ -1,9 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
-import { ChartNoAxesColumn } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -27,9 +27,7 @@ export function AppSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
               <Link href="/">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                  <ChartNoAxesColumn className="size-4" />
-                </span>
+                <Image src="/logo.png" alt="" width={32} height={32} className="size-8 shrink-0 rounded-lg" preload />
                 <span className="grid leading-tight">
                   <span className="font-semibold">Agence Analyse</span>
                   <span className="text-xs text-muted-foreground">Suivi des agences</span>
