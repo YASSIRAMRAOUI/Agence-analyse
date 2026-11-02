@@ -167,7 +167,10 @@ On a server that already runs **k3s** (its Traefik owns ports 80/443), use
 `bash deploy/k3s/install.sh` and `bash deploy/k3s/update.sh` instead: the app
 and its PostgreSQL run in the `agence-analyse` namespace, the cluster's Traefik
 serves the domain behind the same login, and cert-manager issues the
-certificate (the first ClusterIssuer whose name contains "prod", or `ISSUER=…`).
+certificate (the first ClusterIssuer whose name contains "prod", or `ISSUER=…`;
+on a cluster without any, install.sh installs cert-manager and the Let's
+Encrypt issuer of `deploy/k3s/cluster/`). The image is built on the server by
+BuildKit (installed as the `buildkit` service; Docker is not needed).
 The resources are plain manifests in `deploy/k3s/manifests/` (kustomize); the
 scripts write this server's domain, issuer and image tag to
 `deploy/k3s/site/` (not committed) and run `kubectl apply -k deploy/k3s/site`.

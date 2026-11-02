@@ -1,0 +1,15 @@
+# Let's Encrypt certificates for the whole cluster, proved over HTTP through Traefik.
+# install.sh applies it only when the cluster has no ClusterIssuer.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-prod-account
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik

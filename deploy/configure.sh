@@ -13,7 +13,13 @@ while true; do
   if [ "$AUTH_PASSWORD" = "$AUTH_CONFIRM" ] && [ "${#AUTH_PASSWORD}" -ge 12 ]; then break; fi
   echo "Les mots de passe diffèrent ou sont trop courts, recommencez."
 done
-AUTH_HASH=$(docker run --rm caddy:2-alpine caddy hash-password --plaintext "$AUTH_PASSWORD")
+# bcrypt hash by Caddy's tool, through Docker or, on a k3s server without Docker, through k3s's containerd.
+if command -v docker >/dev/null 2>&1; then
+  AUTH_HASH=$(docker run --rm caddy:2-alpine caddy hash-password --plaintext "$AUTH_PASSWORD")
+else
+  k3s ctr -n agence-tools images pull docker.io/library/caddy:2-alpine >/dev/null
+  AUTH_HASH=$(k3s ctr -n agence-tools run --rm docker.io/library/caddy:2-alpine "agence-hash-$$" caddy hash-password --plaintext "$AUTH_PASSWORD")
+fi
 umask 077
 cat > .env <<EOF
 DOMAIN=$DOMAIN

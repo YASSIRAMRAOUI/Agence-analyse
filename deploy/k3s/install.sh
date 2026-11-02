@@ -3,7 +3,8 @@
 #   bash deploy/k3s/install.sh
 # The app and its PostgreSQL run in the "agence-analyse" namespace. The
 # cluster's Traefik serves https://$DOMAIN behind a login; cert-manager
-# provides the certificate. Safe to run again.
+# provides the certificate (installed with a Let's Encrypt issuer if the
+# cluster has none). BuildKit builds the image. Safe to run again.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . k3s/lib.sh
@@ -17,6 +18,8 @@ if docker compose ps -q 2>/dev/null | grep -q .; then
   docker compose down
 fi
 
+install_buildkit
+install_cert_manager
 ISSUER=${ISSUER:-$(kubectl get clusterissuer -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | grep -i prod | head -n1 || true)}
 ISSUER=${ISSUER:-$(kubectl get clusterissuer -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)}
 if [ -z "$ISSUER" ]; then
