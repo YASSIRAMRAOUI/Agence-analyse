@@ -1,0 +1,12 @@
+# The app on k3s, as plain manifests. Server-specific values (domain,
+# certificate issuer, image tag) are not here: install.sh writes them to
+# deploy/k3s/site/kustomization.yaml (not committed), which builds on this one.
+# Preview what a server applies: kubectl kustomize deploy/k3s/site
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: agence-analyse
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - app.yaml
+  - ingress.yaml

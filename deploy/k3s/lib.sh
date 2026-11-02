@@ -22,3 +22,27 @@ remove_old_images() {
     $CTR -n k8s.io images rm "$image" >/dev/null 2>&1 || true
   done
 }
+
+# Writes k3s/site/kustomization.yaml: the manifests with this server's domain,
+# certificate issuer and image (not committed). Expects DOMAIN and ISSUER.
+write_site() {
+  local image=$1
+  mkdir -p k3s/site
+  cat > k3s/site/kustomization.yaml <<SITE
+# Written by deploy/k3s/install.sh and update.sh for this server; not committed.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../manifests
+images:
+  - name: agence-analyse-app
+    newName: ${image%:*}
+    newTag: ${image##*:}
+patches:
+  - target: { kind: Ingress, name: app }
+    patch: |-
+      - { op: replace, path: /spec/rules/0/host, value: "$DOMAIN" }
+      - { op: replace, path: /spec/tls/0/hosts/0, value: "$DOMAIN" }
+      - { op: replace, path: /metadata/annotations/cert-manager.io~1cluster-issuer, value: "$ISSUER" }
+SITE
+}

@@ -168,6 +168,9 @@ On a server that already runs **k3s** (its Traefik owns ports 80/443), use
 and its PostgreSQL run in the `agence-analyse` namespace, the cluster's Traefik
 serves the domain behind the same login, and cert-manager issues the
 certificate (the first ClusterIssuer whose name contains "prod", or `ISSUER=…`).
+The resources are plain manifests in `deploy/k3s/manifests/` (kustomize); the
+scripts write this server's domain, issuer and image tag to
+`deploy/k3s/site/` (not committed) and run `kubectl apply -k deploy/k3s/site`.
 
 The domain must point to the server (DNS `A` record) before the first start.
 The database is dumped every night to `deploy/backups/` (30 days kept);

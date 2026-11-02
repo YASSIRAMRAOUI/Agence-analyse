@@ -23,12 +23,11 @@ if [ -z "$ISSUER" ]; then
   echo "Aucun ClusterIssuer cert-manager trouvé (kubectl get clusterissuer)." >&2
   exit 1
 fi
-if kubectl api-resources --api-group=traefik.io -o name | grep -q '^middlewares'; then
-  TRAEFIK_API=traefik.io/v1alpha1
-else
-  TRAEFIK_API=traefik.containo.us/v1alpha1
+if ! kubectl api-resources --api-group=traefik.io -o name | grep -q '^middlewares'; then
+  echo "Traefik (API traefik.io) introuvable : il faut k3s 1.27 ou plus récent." >&2
+  exit 1
 fi
-echo "== Certificat via le ClusterIssuer « $ISSUER », Traefik $TRAEFIK_API"
+echo "== Certificat via le ClusterIssuer « $ISSUER »"
 
 IMAGE=$(build_and_import)
 
@@ -41,8 +40,8 @@ kubectl -n "$NAMESPACE" create secret generic agence-secrets \
 kubectl -n "$NAMESPACE" create secret generic basic-auth \
   --from-literal=users="$AUTH_USER:$AUTH_HASH" \
   --dry-run=client -o yaml | kubectl apply -f -
-NAMESPACE=$NAMESPACE IMAGE=$IMAGE DOMAIN=$DOMAIN ISSUER=$ISSUER TRAEFIK_API=$TRAEFIK_API \
-  bash k3s/manifests.sh | kubectl apply -f -
+write_site "$IMAGE"
+kubectl apply -k k3s/site
 kubectl -n "$NAMESPACE" rollout status deploy/postgres --timeout=300s
 kubectl -n "$NAMESPACE" rollout status deploy/app --timeout=300s
 remove_old_images "$IMAGE"

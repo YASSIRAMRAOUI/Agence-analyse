@@ -1,0 +1,42 @@
+# HTTPS through the cluster's Traefik, behind a login on every page; cert-manager issues the certificate.
+# Secret basic-auth (users) is created by install.sh from deploy/.env.
+# The domain and the issuer below are placeholders, replaced by site/kustomization.yaml.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: basic-auth
+spec:
+  basicAuth:
+    secret: basic-auth
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: https-redirect
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: app
+  annotations:
+    cert-manager.io/cluster-issuer: ISSUER
+    traefik.ingress.kubernetes.io/router.middlewares: agence-analyse-https-redirect@kubernetescrd,agence-analyse-basic-auth@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [DOMAIN]
+      secretName: app-tls
+  rules:
+    - host: DOMAIN
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: app
+                port: { number: 80 }

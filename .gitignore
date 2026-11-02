@@ -52,3 +52,6 @@ next-env.d.ts
 
 # business spreadsheets shared for analysis (real data, never commit)
 /tables/
+
+# server-specific manifests (domain, issuer, image), written by deploy/k3s scripts
+/deploy/k3s/site/
