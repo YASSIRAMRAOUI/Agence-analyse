@@ -26,7 +26,8 @@ if [ -z "$ISSUER" ]; then
   echo "Aucun ClusterIssuer cert-manager trouvé (kubectl get clusterissuer)." >&2
   exit 1
 fi
-if ! kubectl api-resources --api-group=traefik.io -o name | grep -q '^middlewares'; then
+# grep reads everything (no -q): stopping early would fail kubectl, and the pipe with it (pipefail).
+if ! kubectl api-resources --api-group=traefik.io -o name | grep '^middlewares' >/dev/null; then
   echo "Traefik (API traefik.io) introuvable : il faut k3s 1.27 ou plus récent." >&2
   exit 1
 fi
