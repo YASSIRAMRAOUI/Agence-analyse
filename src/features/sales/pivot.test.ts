@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breakdown, buckets, designationCounts, isoWeek, overTime, summarize, UNKNOWN_SELLER, within, withoutTypes } from "./pivot";
+import { buckets, forAgency, isoWeek, overTime, summarize, UNKNOWN_SELLER, within, withoutTypes } from "./pivot";
 import type { Sale, SalesData } from "./queries";
 
 const [NORD, SUD] = [1, 2];
@@ -181,6 +181,22 @@ describe("summarize", () => {
   });
 });
 
+describe("forAgency", () => {
+  it("keeps one agency and its sales, made by its users or anyone else", () => {
+    const sud = forAgency(data, SUD);
+    expect(sud.agencies.map((a) => a.name)).toEqual(["SUD"]);
+    expect(sud.sales).toHaveLength(3);
+    expect(summarize(sud).agencies.map((a) => [a.name, a.total])).toEqual([["SUD", 3]]);
+    const nord = summarize(forAgency(data, NORD));
+    expect(nord.total).toBe(7);
+    expect(nord.agencies[0].sellers.map((s) => s.name)).toContain("LINA CHRAIBI");
+  });
+
+  it("keeps everything without an agency chosen", () => {
+    expect(forAgency(data, null)).toBe(data);
+  });
+});
+
 describe("within", () => {
   it("keeps the sales and the covered days of a shorter period", () => {
     const week = within(data, { from: "2026-10-05", to: "2026-10-09" });
@@ -249,7 +265,7 @@ describe("overTime", () => {
   });
 });
 
-describe("breakdown by forfait", () => {
+describe("withoutTypes", () => {
   const [P49, P99, F20, I199] = [101, 102, 201, 301];
   const [FLEXI, RS, GO99, FIBRE, PROMO, DUO, BOX] = [1, 2, 3, 4, 5, 6, 7];
   const line = (offerId: number, planId: number | null, typeId: number) => ({ offerId, planId, typeId });
@@ -284,74 +300,12 @@ describe("breakdown by forfait", () => {
     ],
   };
 
-  it("counts the forfaits, most sold first, each with its désignations", () => {
-    expect(breakdown(sold).categories).toEqual([
-      {
-        key: `p${P49}`,
-        name: "PSP 49",
-        total: 8,
-        lines: [
-          { key: `o${RS}`, name: "Forfait 49 RS", total: 4 },
-          { key: `o${FLEXI}`, name: "Forfait FLEXI 49", total: 4 },
-        ],
-      },
-      {
-        key: `p${F20}`,
-        name: "FTTH 20 Mega",
-        total: 3,
-        lines: [
-          { key: `o${PROMO}`, name: "20 Mega promo", total: 2 },
-          { key: `o${FIBRE}`, name: "Offre FTTH 20", total: 1 },
-        ],
-      },
-      // "IDAR 199" already names its offer.
-      { key: `p${I199}`, name: "IDAR 199", total: 2, lines: [{ key: `o${DUO}`, name: "Idar Duo 199", total: 2 }] },
-      { key: `p${P99}`, name: "PSP 99", total: 2, lines: [{ key: `o${GO99}`, name: "Forfait 99", total: 2 }] },
-      // A line without forfait counts under its offer.
-      { key: `t${IDAR}`, name: "IDAR", total: 1, lines: [{ key: `o${BOX}`, name: "Box sans forfait", total: 1 }] },
-    ]);
-  });
-
-  it("gives each agency its sales by forfait and by désignation, in the same order", () => {
-    expect(breakdown(sold).agencies).toEqual([
-      { agencyId: NORD, name: "NORD", total: 9, counts: [5, 1, 0, 2, 1], lines: [[1, 4], [0, 1], [0], [2], [1]] },
-      { agencyId: SUD, name: "SUD", total: 7, counts: [3, 2, 2, 0, 0], lines: [[3, 0], [2, 0], [2], [0], [0]] },
-    ]);
-  });
-
-  it("keeps one offer, whose forfaits then go by their own name", () => {
-    const psp = breakdown(sold, PSP);
-    expect(psp.categories.map((c) => [c.name, c.total])).toEqual([
-      ["49", 8],
-      ["99", 2],
-    ]);
-    expect(psp.agencies.map((a) => [a.name, a.counts, a.total])).toEqual([
-      ["NORD", [5, 2], 7],
-      ["SUD", [3, 0], 3],
-    ]);
-    expect(breakdown(sold, IDAR).categories.map((c) => c.name)).toEqual(["IDAR 199", "Sans forfait"]);
-  });
-
-  it("lists every désignation sold in each agency, with its offer and its forfait", () => {
-    expect(designationCounts(sold).map((c) => [c.agency, c.type, c.plan, c.designation, c.sales])).toEqual([
-      ["NORD", "PSP", "49", "Forfait FLEXI 49", 4],
-      ["NORD", "PSP", "49", "Forfait 49 RS", 1],
-      ["NORD", "PSP", "99", "Forfait 99", 2],
-      ["NORD", "FTTH", "20 Mega", "Offre FTTH 20", 1],
-      ["NORD", "IDAR", null, "Box sans forfait", 1],
-      ["SUD", "PSP", "49", "Forfait 49 RS", 3],
-      ["SUD", "FTTH", "20 Mega", "20 Mega promo", 2],
-      ["SUD", "IDAR", "IDAR 199", "Idar Duo 199", 2],
-    ]);
-    expect(designationCounts(sold, FTTH).map((c) => c.designation)).toEqual(["Offre FTTH 20", "20 Mega promo"]);
-  });
-
   it("leaves some offers out altogether", () => {
     const without = withoutTypes(sold, new Set([IDAR]));
     expect(without.types.map((t) => t.name)).toEqual(["PSP", "FTTH"]);
     expect(without.plans.map((p) => p.name)).toEqual(["49", "99", "20 Mega"]);
     expect(without.offers).toHaveLength(5);
-    expect(breakdown(without).categories.map((c) => c.name)).toEqual(["PSP 49", "FTTH 20 Mega", "PSP 99"]);
+    expect(summarize(without).byType[IDAR]).toBeUndefined();
     expect(summarize(without).total).toBe(13);
     expect(withoutTypes(sold, new Set())).toBe(sold);
   });

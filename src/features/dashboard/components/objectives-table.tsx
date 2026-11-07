@@ -93,9 +93,15 @@ function Achievement({ cell }: { cell: ObjectiveCell | null }) {
   }
   return (
     <div className="flex flex-col items-end gap-0.5">
-      <span className={cn("tabular", cell.objective == null && cell.realised === 0 && "font-normal text-muted-foreground")}>
-        {formatRealised(cell.realised, cell.objective)}
-      </span>
+      {cell.realised === 0 ? (
+        // No sale yet: the zero in red, as everywhere else.
+        <span className="tabular">
+          <span className="font-normal text-status-critical">0</span>
+          {cell.objective != null && ` / ${formatCount(cell.objective)}`}
+        </span>
+      ) : (
+        <span className="tabular">{formatRealised(cell.realised, cell.objective)}</span>
+      )}
       {cell.projectedRate != null && <PaceRate rate={cell.projectedRate} className="text-xs" />}
     </div>
   );

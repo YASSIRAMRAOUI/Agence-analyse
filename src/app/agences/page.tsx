@@ -3,7 +3,7 @@ import { Store } from "lucide-react";
 import { Suspense } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { RangeFilter } from "@/components/filters/range-filter";
-import { TypeFilter } from "@/components/filters/type-filter";
+import { OptionFilter } from "@/components/filters/option-filter";
 import { PendingFrame, PendingNavigationProvider } from "@/components/navigation-pending";
 import { PageHeader } from "@/components/page-header";
 import { TableSkeleton } from "@/components/table-skeleton";
@@ -51,7 +51,7 @@ async function Agencies({ searchParams }: { searchParams: Promise<SearchParams> 
   return (
     <PendingNavigationProvider>
       <RangeFilter params={params} range={range} preset={preset} coveredDays={data.coveredDays.length}>
-        <TypeFilter types={data.types} value={typeId} params={params} />
+        <OptionFilter param="forfait" label="Forfait" allLabel="Tous les forfaits" options={data.types} value={typeId} params={params} />
       </RangeFilter>
       <PendingFrame>
         <AgenciesTable summary={summary} types={types} users={users} />

@@ -9,19 +9,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getRequestDb } from "@/db/request";
 import { DetailTable } from "@/features/dashboard/components/detail-table";
 import { ObjectivesCard } from "@/features/dashboard/components/objectives-card";
-import { ShareDonut } from "@/features/dashboard/components/share-donut";
 import {
-  designationRows,
   detailData,
   forfaitView,
   formatSpan,
   objectivesView,
   periodViews,
-  shares,
   sideOfferIds,
 } from "@/features/dashboard/view";
 import { ObjectivesUploader } from "@/features/objectives/components/objectives-uploader";
-import { breakdown, designationCounts, summarize, withoutTypes } from "@/features/sales/pivot";
+import { summarize, withoutTypes } from "@/features/sales/pivot";
 import { TeamPicker } from "@/features/teams/components/team-picker";
 import { getTeamView, listTeamUploads, teamsInForce } from "@/features/teams/service";
 import { DASH } from "@/features/tracking/display";
@@ -90,24 +87,14 @@ async function Teams({ searchParams }: Pick<PageProps<"/equipes">, "searchParams
           <StatTile label="Utilisateurs" value={formatNumber(data.sellers.length)} />
           <StatTile label="Jours avec rapport" value={formatNumber(data.coveredDays.length)} />
         </section>
-        <section className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <DetailTable
-            month={view.month}
-            views={{
-              forfait: forfaitView(summarize(byForfait), byForfait.types),
-              day: periodViews(byForfait, "day"),
-              week: periodViews(byForfait, "week"),
-            }}
-          />
-          <div className="relative xl:min-h-[24rem]">
-            <ShareDonut
-              className="xl:absolute xl:inset-0"
-              month={view.month}
-              shares={shares(breakdown(data, null))}
-              rows={designationRows(designationCounts(data, null))}
-            />
-          </div>
-        </section>
+        <DetailTable
+          month={view.month}
+          views={{
+            forfait: forfaitView(summarize(byForfait), byForfait.types),
+            day: periodViews(byForfait, "day"),
+            week: periodViews(byForfait, "week"),
+          }}
+        />
         {objectives && <ObjectivesCard view={objectives} month={view.month} />}
       </PendingFrame>
       {uploader}

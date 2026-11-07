@@ -3,7 +3,6 @@
  * or by week). Pure functions over `SalesData`.
  */
 import { addDays, parseIso, type DateRange } from "@/lib/dates";
-import { normalizeLabel } from "@/lib/text";
 import type { Sale, SalesData } from "./queries";
 
 export const UNKNOWN_SELLER = "Vendeur non renseigné";
@@ -138,6 +137,12 @@ export function within(data: SalesData, range: DateRange): SalesData {
   return { ...data, range, sales: data.sales.filter((s) => inside(s.day)), coveredDays: data.coveredDays.filter(inside) };
 }
 
+/** The same data for one agency only (its sales, whoever made them); null keeps every agency. */
+export function forAgency(data: SalesData, agencyId: number | null): SalesData {
+  if (agencyId == null) return data;
+  return { ...data, agencies: data.agencies.filter((a) => a.id === agencyId), sales: data.sales.filter((s) => s.agencyId === agencyId) };
+}
+
 /**
  * Sales per day or week, one row per agency or per type de forfait; `typeId`
  * keeps one type. Rows follow the order of the agencies / types.
@@ -174,101 +179,4 @@ export function withoutTypes(data: SalesData, typeIds: ReadonlySet<number>): Sal
     offers: data.offers.filter((o) => !typeIds.has(o.typeId)),
     sales: data.sales.filter((s) => !typeIds.has(s.typeId)),
   };
-}
-
-export interface Breakdown {
-  /** The forfaits sold in the period, most sold first, each with its désignations (most sold first). */
-  categories: { key: string; name: string; total: number; lines: { key: string; name: string; total: number }[] }[];
-  /** One entry per agency, in their order: `counts[c]` and `lines[c][l]` follow `categories` and their lines. */
-  agencies: { agencyId: number; name: string; total: number; counts: number[]; lines: number[][] }[];
-}
-
-/** Sales of each agency by forfait and, inside each forfait, by désignation; `typeId` keeps one offer. */
-export function breakdown(data: SalesData, typeId: number | null = null): Breakdown {
-  const typeName = new Map(data.types.map((t) => [t.id, t.name]));
-  const planName = new Map(data.plans.map((p) => [p.id, p.name]));
-  const designation = new Map(data.offers.map((o) => [o.id, o.designation]));
-  const forfait = (sale: Sale): { key: string; name: string } => {
-    const type = typeName.get(sale.typeId) ?? "";
-    if (sale.planId == null) return { key: `t${sale.typeId}`, name: typeId == null ? type : "Sans forfait" };
-    const plan = planName.get(sale.planId) ?? "";
-    // Among several offers a forfait is named with its own ("PSP 49"), unless its name already says it ("IDAR 199").
-    const named = typeId != null || normalizeLabel(plan).includes(normalizeLabel(type));
-    return { key: `p${sale.planId}`, name: named ? plan : `${type} ${plan}` };
-  };
-
-  interface Counted {
-    key: string;
-    name: string;
-    total: number;
-    byAgency: Map<number, number>;
-  }
-  const count = <T extends Counted>(map: Map<string, T>, key: string, create: () => T, agencyId: number): T => {
-    let entry = map.get(key);
-    if (!entry) map.set(key, (entry = create()));
-    entry.total++;
-    entry.byAgency.set(agencyId, (entry.byAgency.get(agencyId) ?? 0) + 1);
-    return entry;
-  };
-  const followed = new Set(data.agencies.map((a) => a.id));
-  const forfaits = new Map<string, Counted & { lines: Map<string, Counted> }>();
-  for (const sale of data.sales.filter(keep(typeId))) {
-    if (!followed.has(sale.agencyId)) continue;
-    const { key, name } = forfait(sale);
-    const group = count(forfaits, key, () => ({ key, name, total: 0, byAgency: new Map(), lines: new Map() }), sale.agencyId);
-    const line = `o${sale.offerId}`;
-    count(group.lines, line, () => ({ key: line, name: designation.get(sale.offerId) ?? "", total: 0, byAgency: new Map() }), sale.agencyId);
-  }
-  const mostSold = (x: Counted, y: Counted) => y.total - x.total || x.name.localeCompare(y.name, "fr", { numeric: true });
-  const groups = [...forfaits.values()].sort(mostSold).map((group) => ({ ...group, lines: [...group.lines.values()].sort(mostSold) }));
-  return {
-    categories: groups.map((g) => ({ key: g.key, name: g.name, total: g.total, lines: g.lines.map((l) => ({ key: l.key, name: l.name, total: l.total })) })),
-    agencies: data.agencies.map((agency) => {
-      const counts = groups.map((g) => g.byAgency.get(agency.id) ?? 0);
-      return {
-        agencyId: agency.id,
-        name: agency.name,
-        total: counts.reduce((sum, n) => sum + n, 0),
-        counts,
-        lines: groups.map((g) => g.lines.map((l) => l.byAgency.get(agency.id) ?? 0)),
-      };
-    }),
-  };
-}
-
-export interface DesignationCount {
-  agency: string;
-  /** Offer (PSP, FTTH…), forfait and désignation of the line sold. */
-  type: string;
-  plan: string | null;
-  designation: string;
-  sales: number;
-}
-
-/** Every désignation sold in each agency, with its offer and its forfait: the exact figures behind a breakdown. */
-export function designationCounts(data: SalesData, typeId: number | null = null): DesignationCount[] {
-  const typeAt = new Map(data.types.map((t, i) => [t.id, { name: t.name, position: i }]));
-  const planAt = new Map(data.plans.map((p, i) => [p.id, { name: p.name, position: i }]));
-  const lines = new Map(data.offers.map((o) => [o.id, o]));
-  const agencyAt = new Map(data.agencies.map((a, i) => [a.id, { name: a.name, position: i }]));
-  const counts = new Map<string, { agencyId: number; offerId: number; sales: number }>();
-  for (const sale of data.sales.filter(keep(typeId))) {
-    if (!agencyAt.has(sale.agencyId)) continue;
-    const key = `${sale.agencyId}:${sale.offerId}`;
-    const known = counts.get(key);
-    if (known) known.sales++;
-    else counts.set(key, { agencyId: sale.agencyId, offerId: sale.offerId, sales: 1 });
-  }
-  return [...counts.values()]
-    .map(({ agencyId, offerId, sales }) => {
-      const line = lines.get(offerId);
-      const type = line ? typeAt.get(line.typeId) : undefined;
-      const plan = line?.planId != null ? planAt.get(line.planId) : undefined;
-      return {
-        row: { agency: agencyAt.get(agencyId)!.name, type: type?.name ?? "", plan: plan?.name ?? null, designation: line?.designation ?? "", sales },
-        order: [agencyAt.get(agencyId)!.position, type?.position ?? 0, plan?.position ?? Number.MAX_SAFE_INTEGER],
-      };
-    })
-    .sort((a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1] || a.order[2] - b.order[2] || b.row.sales - a.row.sales || a.row.designation.localeCompare(b.row.designation, "fr"))
-    .map((entry) => entry.row);
 }

@@ -1,4 +1,7 @@
-/** Excel workbooks (.xlsx) saved from the browser: one sheet, a bold header that stays in view, real numbers. */
+/**
+ * Excel workbooks (.xlsx) saved from the browser: one sheet, a bold header that
+ * stays in view, real numbers, zeros in red as in the app.
+ */
 
 /** A `Date` is a calendar day, taken at midnight UTC. */
 export type ExcelValue = string | number | Date | null | undefined;
@@ -8,6 +11,9 @@ export interface ExcelCell {
   bold?: boolean;
   /** Number format, e.g. "0%" for a rate stored as a fraction. */
   format?: string;
+  /** Text and background colours (#RRGGBB). */
+  color?: string;
+  fill?: string;
 }
 
 export type ExcelRow = (ExcelValue | ExcelCell)[];
@@ -20,6 +26,8 @@ export interface ExcelSheet {
 }
 
 const HEADER_FILL = "#F1F1EF";
+/** A count of zero, as the app shows it (--status-critical). */
+export const ZERO_COLOR = "#D03B3B";
 const MIN_WIDTH = 8;
 const MAX_WIDTH = 60;
 const DATE_FORMAT = "dd/mm/yyyy";
@@ -46,7 +54,7 @@ export function columnWidths(rows: readonly ExcelRow[]): number[] {
   return Array.from(widths, (w) => w ?? MIN_WIDTH);
 }
 
-/** The rows as the Excel writer takes them: empty cells stay empty, numbers stay numbers, the header is bold. */
+/** The rows as the Excel writer takes them: empty cells stay empty, numbers stay numbers, the header is bold, zeros are red. */
 export function sheetCells(sheet: ExcelSheet) {
   return sheet.rows.map((row, r) =>
     row.map((cell) => {
@@ -55,12 +63,15 @@ export function sheetCells(sheet: ExcelSheet) {
       const header = r === 0;
       if (value == null || value === "") return header ? { value: "", type: String, backgroundColor: HEADER_FILL } : null;
       if (value instanceof Date) return { value, type: Date, format: options?.format ?? DATE_FORMAT, ...(options?.bold && { fontWeight: "bold" as const }) };
+      const color = options?.color ?? (!header && value === 0 ? ZERO_COLOR : undefined);
       return {
         value,
         type: typeof value === "number" ? Number : String,
         ...((header || options?.bold) && { fontWeight: "bold" as const }),
         ...(header && { backgroundColor: HEADER_FILL, wrap: true, alignVertical: "center" as const }),
         ...(options?.format && { format: options.format }),
+        ...(color && { textColor: color }),
+        ...(options?.fill && { backgroundColor: options.fill }),
       };
     }),
   );

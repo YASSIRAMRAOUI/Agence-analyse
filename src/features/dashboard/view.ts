@@ -3,11 +3,12 @@
  * figures, chart series, tables and their Excel export. Pure functions (no
  * database, no clock): the components only render the result.
  */
-import { buckets, summarize, within, withoutTypes, type Breakdown, type Bucket, type DesignationCount, type Granularity, type SalesSummary, type TimeSeries } from "@/features/sales/pivot";
+import { buckets, summarize, within, withoutTypes, type Bucket, type Granularity, type SalesSummary, type TimeSeries } from "@/features/sales/pivot";
 import type { SalesData } from "@/features/sales/queries";
 import { isWorkingDay, type CalendarConfig } from "@/features/tracking/calendar";
 import type { MeasureSet, TrackingReport } from "@/features/tracking/compute";
 import { leadColumns, measureOf, reportColumns, type ReportColumn } from "@/features/tracking/export";
+import { PACE_EXCEL_COLORS, paceStatus } from "@/features/tracking/status";
 import { addDays, parseIso, type DateRange } from "@/lib/dates";
 import type { ExcelRow } from "@/lib/excel";
 import { formatDayShort, formatWeekdayLong } from "@/lib/format";
@@ -342,95 +343,6 @@ export function detailRows(view: DetailView, withUsers = true): ExcelRow[] {
   return rows;
 }
 
-// --- Breakdown by forfait ----------------------------------------------------
-
-/** A donut reads at a glance with a handful of segments: the most sold get a colour, the rest share one. */
-const SHARE_COLOURS = 5;
-
-export interface ShareGroup {
-  key: string;
-  /** The forfait. */
-  name: string;
-  value: number;
-  /** Index in `Shares.series`. */
-  slot: number;
-  /** Its désignations sold, most sold first. */
-  lines: { key: string; name: string; value: number }[];
-}
-
-export interface ShareScope {
-  /** "all", or the id of an agency. */
-  key: string;
-  name: string;
-  total: number;
-  /** Segments of the donut, in the order of the series. */
-  segments: { slot: number; value: number }[];
-  /** Every forfait sold, most sold first: the exact figures. */
-  groups: ShareGroup[];
-}
-
-export interface Shares {
-  /** The most sold forfaits, then « Autres » when there are more. */
-  series: Slot[];
-  /** All the agencies together, then each agency. */
-  scopes: ShareScope[];
-}
-
-export const ALL_AGENCIES = "all";
-
-/**
- * The sales by forfait of the whole perimeter and of each agency. Colours go
- * to the forfaits most sold over all the agencies, so that a forfait keeps its
- * colour whichever agency is looked at.
- */
-export function shares(breakdown: Breakdown): Shares {
-  const own = Math.min(breakdown.categories.length, SHARE_COLOURS);
-  const series: Slot[] = breakdown.categories.slice(0, own).map((c, i) => ({ key: c.key, name: c.name, color: SERIES_COLORS[i] }));
-  if (breakdown.categories.length > own) series.push({ key: "others", name: "Autres", color: OTHERS_COLOR });
-  const slotOf = (index: number) => Math.min(index, own);
-  const scope = (key: string, name: string, counts: number[], lines: number[][]): ShareScope => {
-    const values = new Array<number>(series.length).fill(0);
-    counts.forEach((n, i) => (values[slotOf(i)] += n));
-    return {
-      key,
-      name,
-      total: counts.reduce((sum, n) => sum + n, 0),
-      segments: values.flatMap((value, slot) => (value > 0 ? [{ slot, value }] : [])),
-      groups: breakdown.categories
-        .map((category, i) => ({
-          key: category.key,
-          name: category.name,
-          value: counts[i],
-          slot: slotOf(i),
-          // Stable sorts: what is sold as much keeps the order of the whole perimeter.
-          lines: category.lines.map((line, l) => ({ key: line.key, name: line.name, value: lines[i][l] })).filter((line) => line.value > 0).sort((x, y) => y.value - x.value),
-        }))
-        .filter((group) => group.value > 0)
-        .sort((x, y) => y.value - x.value),
-    };
-  };
-  return {
-    series,
-    scopes: [
-      scope(
-        ALL_AGENCIES,
-        "Toutes les agences",
-        breakdown.categories.map((c) => c.total),
-        breakdown.categories.map((c) => c.lines.map((l) => l.total)),
-      ),
-      ...breakdown.agencies.map((agency) => scope(String(agency.agencyId), agency.name, agency.counts, agency.lines)),
-    ],
-  };
-}
-
-/** Every désignation sold in each agency, as a sheet. */
-export function designationRows(counts: readonly DesignationCount[]): ExcelRow[] {
-  return [
-    ["Agence", "Offre", "Forfait", "Désignation", "Ventes"],
-    ...counts.map((c): ExcelRow => [c.agency, c.type, c.plan, c.designation, c.sales]),
-  ];
-}
-
 // --- Objectives --------------------------------------------------------------
 
 export interface ObjectiveCell {
@@ -471,8 +383,11 @@ function homeAfterItsMembers(columns: ReportColumn[], report: TrackingReport): R
   return [...others.slice(0, others.indexOf(columns[last]) + 1), home, ...others.slice(others.indexOf(columns[last]) + 1)];
 }
 
-/** The month against its objectives, per agency and per user of each; null when the month has none. */
-export function objectivesView(report: TrackingReport): ObjectivesView | null {
+/**
+ * The month against its objectives, per agency and per user of each; null when
+ * the month has none. With `agencyId`, that agency only: its line is the total.
+ */
+export function objectivesView(report: TrackingReport, agencyId: number | null = null): ObjectivesView | null {
   const lead = leadColumns(report);
   if (report.indicators.length === 0 || lead.length === 0 || report.coverage.withObjectives === 0) return null;
   const columnKey = (c: ReportColumn) => (c.id == null ? "home" : `i${c.id}`);
@@ -486,25 +401,32 @@ export function objectivesView(report: TrackingReport): ObjectivesView | null {
       const objective = m.objective != null && m.objective > 0 ? m.objective : null;
       return column.tracked ? { realised: m.realised, objective, projectedRate: m.projectedRate } : { realised: null, objective, projectedRate: null };
     });
+  const shown = agencyId == null ? report.agencies : report.agencies.filter((agency) => agency.agencyId === agencyId);
   return {
     worked: report.progress.worked,
     workingDays: report.progress.total,
     columns: columns.map((c) => ({ key: columnKey(c), name: c.name, main: main.has(columnKey(c)), counted: c.tracked })),
-    agencies: report.agencies.map((agency) => ({
+    agencies: shown.map((agency) => ({
       key: String(agency.agencyId),
       name: agency.name,
       cells: cells(agency),
       members: agency.sellers.filter((s) => s.kind === "member").map((s) => ({ key: String(s.sellerId), name: s.name, cells: cells(s) })),
     })),
-    total: { key: "total", name: "Total", cells: cells(report.total) },
+    total: { key: "total", name: "Total", cells: cells(agencyId == null ? report.total : (shown[0] ?? report.total)) },
   };
+}
+
+/** The colours of a projected rate's status, as in the app. */
+function paceColors(rate: number | null) {
+  const status = paceStatus(rate);
+  return status ? PACE_EXCEL_COLORS[status] : {};
 }
 
 /**
  * The objectives table as a sheet: for each objective its sales, its objective
- * and the projected rate, one bold line per agency, one per user, and the total.
- * `all` false keeps the main objectives only, like the table on screen;
- * `withUsers` false keeps the agencies alone.
+ * and the projected rate (in the colour of its status), one bold line per
+ * agency, one per user, and the total. `all` false keeps the main objectives
+ * only, like the table on screen; `withUsers` false keeps the agencies alone.
  */
 export function objectiveRows(view: ObjectivesView, all: boolean, withUsers = true): ExcelRow[] {
   const shown = view.columns.flatMap((column, i) => (all || column.main ? [{ column, i }] : []));
@@ -514,7 +436,7 @@ export function objectiveRows(view: ObjectivesView, all: boolean, withUsers = tr
       return [
         { value: cell?.realised, bold },
         { value: cell?.objective == null ? null : Math.round(cell.objective * 100) / 100, bold },
-        { value: cell?.projectedRate, bold, format: "0%" },
+        { value: cell?.projectedRate, bold, format: "0%", ...paceColors(cell?.projectedRate ?? null) },
       ];
     });
   const headers = shown.flatMap(({ column }) => [`${column.name} réalisé`, `${column.name} objectif`, `${column.name} TRO prévu`]);

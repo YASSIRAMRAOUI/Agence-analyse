@@ -11,6 +11,14 @@ export const PACE_LABELS: Record<PaceStatus, string> = {
   critical: "Très en retard",
 };
 
+/** The same statuses in an Excel file: the app's colour (darker where it is too light to read) on a tint of it. */
+export const PACE_EXCEL_COLORS: Record<PaceStatus, { color: string; fill: string }> = {
+  good: { color: "#0CA30C", fill: "#E2F5E2" },
+  warning: { color: "#B97F07", fill: "#FEF3D5" },
+  serious: { color: "#D9622F", fill: "#FCE9E1" },
+  critical: { color: "#D03B3B", fill: "#F8E0E0" },
+};
+
 export function paceStatus(projectedRate: number | null): PaceStatus | null {
   if (projectedRate == null) return null;
   if (projectedRate >= 1) return "good";

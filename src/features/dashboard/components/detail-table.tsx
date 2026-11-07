@@ -167,7 +167,7 @@ function Cells({ line, view }: { line: Pick<DetailLine, "counts" | "total">; vie
   );
 }
 
-/** A count; zero is written, but muted. */
+/** A count; zero in red. */
 function Count({ value }: { value: number }) {
-  return value === 0 ? <span className="font-normal text-muted-foreground">0</span> : formatNumber(value);
+  return value === 0 ? <span className="font-normal text-status-critical">0</span> : formatNumber(value);
 }

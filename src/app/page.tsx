@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { CalendarX, Info, Store, Upload } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { MonthNav } from "@/components/filters/month-nav";
-import { TypeFilter } from "@/components/filters/type-filter";
+import { OptionFilter } from "@/components/filters/option-filter";
 import { StatTile } from "@/components/kpi/stat-tile";
 import { PendingFrame, PendingNavigationProvider } from "@/components/navigation-pending";
 import { PageHeader } from "@/components/page-header";
@@ -14,11 +14,9 @@ import { AgencyBarsCard } from "@/features/dashboard/components/agency-bars";
 import { DetailTable } from "@/features/dashboard/components/detail-table";
 import { EvolutionChart } from "@/features/dashboard/components/evolution-chart";
 import { ObjectivesCard } from "@/features/dashboard/components/objectives-card";
-import { ShareDonut } from "@/features/dashboard/components/share-donut";
 import {
   agencyBars,
   daysWithoutReport,
-  designationRows,
   evolution,
   forfaitView,
   formatSpan,
@@ -27,13 +25,12 @@ import {
   objectivesView,
   detailData,
   periodViews,
-  shares,
   sideOfferIds,
   type MonthFigures,
   type ObjectivesView,
 } from "@/features/dashboard/view";
 import { getLastImport } from "@/features/imports/queries";
-import { breakdown, designationCounts, overTime, summarize, withoutTypes } from "@/features/sales/pivot";
+import { forAgency, overTime, summarize, withoutTypes } from "@/features/sales/pivot";
 import { getCoveredDays } from "@/features/orders/queries";
 import { getFollowedAgencies, getSales } from "@/features/sales/queries";
 import { WORKING_CALENDAR } from "@/features/tracking/calendar";
@@ -60,7 +57,8 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/">, "searchParams">)
   const params = await searchParams;
   const db = await getRequestDb();
 
-  if ((await getFollowedAgencies(db)).length === 0) {
+  const followed = await getFollowedAgencies(db);
+  if (followed.length === 0) {
     return (
       <>
         <PageHeader title={TITLE} />
@@ -93,16 +91,29 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/">, "searchParams">)
   // The clock is read here, once the request has started (never while prerendering).
   const month = monthParam(params) ?? startOfMonth(lastReportDay ?? localIsoDate(new Date()));
   const monthName = formatMonth(month);
-  const description = `${monthName.replace(/^./, (c) => c.toUpperCase())} · ventes de mes agences`;
+  const requestedAgency = intParam(params, "agence");
+  const agency = followed.find((a) => a.id === requestedAgency) ?? null;
+  const agencyId = agency?.id ?? null;
+  const description = `${monthName.replace(/^./, (c) => c.toUpperCase())} · ${agency ? agency.name : "ventes de mes agences"}`;
   const monthNav = <MonthNav month={month} months={months} params={params} />;
+  const agencyFilter = <OptionFilter param="agence" label="Agence" allLabel="Toutes les agences" options={followed} value={agencyId} params={params} />;
 
   const { report, lastCoveredDay: lastDay } = await getTrackingReport(db, { month });
-  const objectives = objectivesView(report);
+  const objectives = objectivesView(report, agencyId);
 
   if (!lastDay) {
     return (
       <PendingNavigationProvider>
-        <PageHeader title={TITLE} description={description} actions={monthNav} />
+        <PageHeader
+          title={TITLE}
+          description={description}
+          actions={
+            <>
+              {monthNav}
+              {agencyFilter}
+            </>
+          }
+        />
         <PendingFrame>
           <EmptyState
             icon={CalendarX}
@@ -117,8 +128,8 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/">, "searchParams">)
 
   // The month up to its last day with a report: later days are not known yet.
   const everything = await getSales(db, { from: month, to: lastDay });
-  // Prepaid and services are recognised, not followed here.
-  const data = withoutTypes(everything, sideOfferIds(everything.types));
+  // Prepaid and services are recognised, not followed here; one agency when one is chosen.
+  const data = forAgency(withoutTypes(everything, sideOfferIds(everything.types)), agencyId);
   const requestedType = intParam(params, "forfait");
   const typeId = requestedType != null && data.types.some((t) => t.id === requestedType) ? requestedType : null;
 
@@ -136,7 +147,8 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/">, "searchParams">)
         actions={
           <>
             {monthNav}
-            <TypeFilter types={data.types} value={typeId} params={params} />
+            <OptionFilter param="forfait" label="Forfait" allLabel="Tous les forfaits" options={data.types} value={typeId} params={params} />
+            {agencyFilter}
           </>
         }
       />
@@ -150,25 +162,14 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/">, "searchParams">)
           <EvolutionChart data={evolution(daily, weekly)} />
           <AgencyBarsCard data={agencyBars(summary, data.types)} showLegend={typeId == null} />
         </section>
-        <section className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <DetailTable
-            month={month}
-            views={{
-              forfait: forfaitView(summarize(byForfait), byForfait.types),
-              day: periodViews(byForfait, "day"),
-              week: periodViews(byForfait, "week"),
-            }}
-          />
-          {/* Side by side, the detail table sets the height of the row: the donut card fills it and its list scrolls. */}
-          <div className="relative xl:min-h-[24rem]">
-            <ShareDonut
-              className="xl:absolute xl:inset-0"
-              month={month}
-              shares={shares(breakdown(data, typeId))}
-              rows={designationRows(designationCounts(data, typeId))}
-            />
-          </div>
-        </section>
+        <DetailTable
+          month={month}
+          views={{
+            forfait: forfaitView(summarize(byForfait), byForfait.types),
+            day: periodViews(byForfait, "day"),
+            week: periodViews(byForfait, "week"),
+          }}
+        />
         <Objectives view={objectives} month={month} />
       </PendingFrame>
     </PendingNavigationProvider>

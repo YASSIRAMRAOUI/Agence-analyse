@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { overTime, summarize, UNKNOWN_SELLER, type Breakdown, type TimeSeries } from "@/features/sales/pivot";
+import { overTime, summarize, UNKNOWN_SELLER, type TimeSeries } from "@/features/sales/pivot";
 import type { Sale, SalesData } from "@/features/sales/queries";
 import { monthProgress, WORKING_CALENDAR } from "@/features/tracking/calendar";
 import { computeTracking, type IndicatorDef, type OrderFact, type TrackingInput } from "@/features/tracking/compute";
+import { PACE_EXCEL_COLORS } from "@/features/tracking/status";
 import type { ExcelRow } from "@/lib/excel";
 import {
   agencyBars,
@@ -10,18 +11,15 @@ import {
   colorSlots,
   daysWithoutReport,
   detailData,
-  designationRows,
   detailRows,
   evolution,
   forfaitView,
   formatSpan,
   missingDaysLabel,
   monthFigures,
-  ALL_AGENCIES,
   objectiveRows,
   objectivesView,
   periodViews,
-  shares,
   sideOfferIds,
 } from "./view";
 
@@ -483,6 +481,13 @@ describe("objectivesView", () => {
     expect(view.total.cells[2]).toMatchObject({ realised: 1, objective: null });
   });
 
+  it("shows one agency only when one is chosen, its own figures as the total", () => {
+    const sud = objectivesView(computeTracking(input), SUD)!;
+    expect(sud.agencies.map((a) => a.name)).toEqual(["SUD"]);
+    expect(sud.total).toMatchObject({ key: "total", name: "Total" });
+    expect(sud.total.cells).toEqual(sud.agencies[0].cells);
+  });
+
   it("keeps an objective that cannot be counted, without figure", () => {
     const uncounted = objectivesView(
       computeTracking({
@@ -530,8 +535,10 @@ describe("objectivesView", () => {
       ["SUD", "LINA CHRAIBI", 2, null, null],
       ["Total", null, 10, 81, (10 * 27) / (8 * 81)],
     ]);
-    // The rate is a fraction shown as a percentage.
-    expect(main[1][4]).toEqual({ value: (10 * 27) / (8 * 81), bold: true, format: "0%" });
+    // The rate is a fraction shown as a percentage, in the colour of its status as in the app.
+    expect(main[1][4]).toEqual({ value: (10 * 27) / (8 * 81), bold: true, format: "0%", ...PACE_EXCEL_COLORS.critical });
+    expect(main[3][4]).toMatchObject({ value: 1, ...PACE_EXCEL_COLORS.good });
+    expect(main[4][4]).not.toHaveProperty("fill");
     // Without the users: one line per agency and the total.
     expect(plain(objectiveRows(view, false, false)).map((row) => row.slice(0, 4))).toEqual([
       ["Agence", "PSP réalisé", "PSP objectif", "PSP TRO prévu"],
@@ -561,107 +568,6 @@ describe("side offers", () => {
       { id: 4, name: "Prépayé Plus" },
     ];
     expect([...sideOfferIds(types)]).toEqual([2, 3]);
-  });
-});
-
-describe("shares", () => {
-  const names = ["49", "99", "149", "199", "249", "499", "119"];
-  // Each forfait has two désignations; NORD sells both of the first one, SUD only the last forfait.
-  const nord = [30, 20, 0, 5, 5, 3, 1];
-  const sud = [0, 0, 0, 0, 0, 0, 2];
-  const breakdown: Breakdown = {
-    categories: names.map((name, i) => ({
-      key: `p${i}`,
-      name,
-      total: nord[i] + sud[i],
-      lines: [
-        { key: `o${i}a`, name: `Forfait ${name} A`, total: nord[i] + sud[i] - Math.floor(nord[i] / 3) },
-        { key: `o${i}b`, name: `Forfait ${name} B`, total: Math.floor(nord[i] / 3) },
-      ],
-    })),
-    agencies: [
-      { agencyId: NORD, name: "NORD", total: 64, counts: nord, lines: nord.map((n) => [n - Math.floor(n / 3), Math.floor(n / 3)]) },
-      { agencyId: SUD, name: "SUD", total: 2, counts: sud, lines: sud.map((n) => [n, 0]) },
-      { agencyId: 3, name: "EST", total: 0, counts: names.map(() => 0), lines: names.map(() => [0, 0]) },
-    ],
-  };
-  const view = shares(breakdown);
-  const scope = (name: string) => view.scopes.find((s) => s.name === name)!;
-
-  it("colours the five most sold forfaits and gathers the rest, the same way for every agency", () => {
-    expect(view.series.map((s) => [s.name, s.color])).toEqual([
-      ["49", "var(--chart-1)"],
-      ["99", "var(--chart-2)"],
-      ["149", "var(--chart-3)"],
-      ["199", "var(--chart-4)"],
-      ["249", "var(--chart-5)"],
-      ["Autres", "var(--chart-muted)"],
-    ]);
-    // Segments follow the series; a forfait the agency did not sell has none.
-    expect(scope("NORD").segments).toEqual([
-      { slot: 0, value: 30 },
-      { slot: 1, value: 20 },
-      { slot: 3, value: 5 },
-      { slot: 4, value: 5 },
-      { slot: 5, value: 4 },
-    ]);
-    expect(scope("SUD").segments).toEqual([{ slot: 5, value: 2 }]);
-    expect(scope("EST")).toMatchObject({ total: 0, segments: [], groups: [] });
-  });
-
-  it("starts with all the agencies together, then each agency", () => {
-    expect(view.scopes.map((s) => [s.key, s.name, s.total])).toEqual([
-      [ALL_AGENCIES, "Toutes les agences", 66],
-      [String(NORD), "NORD", 64],
-      [String(SUD), "SUD", 2],
-      ["3", "EST", 0],
-    ]);
-    expect(view.scopes[0].segments.reduce((sum, s) => sum + s.value, 0)).toBe(66);
-    expect(view.scopes[0].groups.map((g) => [g.name, g.value])).toEqual([
-      ["49", 30],
-      ["99", 20],
-      ["199", 5],
-      ["249", 5],
-      // Sold as much: they keep the order of the forfaits.
-      ["499", 3],
-      ["119", 3],
-    ]);
-  });
-
-  it("lists every forfait an agency sold with its désignations and their exact figures", () => {
-    const groups = scope("NORD").groups;
-    // Nothing is cut: the figures add up to the total, forfait by forfait.
-    expect(groups.map((g) => [g.name, g.value, g.slot])).toEqual([
-      ["49", 30, 0],
-      ["99", 20, 1],
-      ["199", 5, 3],
-      ["249", 5, 4],
-      ["499", 3, 5],
-      ["119", 1, 5],
-    ]);
-    expect(groups.reduce((sum, g) => sum + g.value, 0)).toBe(64);
-    expect(groups[0].lines).toEqual([
-      { key: "o0a", name: "Forfait 49 A", value: 20 },
-      { key: "o0b", name: "Forfait 49 B", value: 10 },
-    ]);
-    expect(groups.every((g) => g.lines.reduce((sum, l) => sum + l.value, 0) === g.value)).toBe(true);
-    // A désignation the agency did not sell is not listed.
-    expect(groups.at(-1)!.lines).toEqual([{ key: "o6a", name: "Forfait 119 A", value: 1 }]);
-  });
-
-  it("needs no « Autres » for five forfaits or fewer", () => {
-    const few: Breakdown = {
-      categories: breakdown.categories.slice(0, 2),
-      agencies: [{ agencyId: NORD, name: "NORD", total: 4, counts: [3, 1], lines: [[3, 0], [1, 0]] }],
-    };
-    expect(shares(few).series.map((s) => s.name)).toEqual(["49", "99"]);
-  });
-
-  it("writes the désignations as a sheet", () => {
-    expect(designationRows([{ agency: "NORD", type: "PSP", plan: null, designation: "Forfait 49", sales: 3 }])).toEqual([
-      ["Agence", "Offre", "Forfait", "Désignation", "Ventes"],
-      ["NORD", "PSP", null, "Forfait 49", 3],
-    ]);
   });
 });
 

@@ -22,7 +22,7 @@ export const PINNED_TEXT = "max-w-36 whitespace-normal sm:max-w-none sm:whitespa
 export const NUMERIC = "px-3 text-right tabular";
 
 function Count({ value, className }: { value: number; className?: string }) {
-  return <TableCell className={cn(NUMERIC, value === 0 && "text-muted-foreground", className)}>{formatNumber(value)}</TableCell>;
+  return <TableCell className={cn(NUMERIC, value === 0 && "text-status-critical", className)}>{formatNumber(value)}</TableCell>;
 }
 
 /** Sales of a line under the offer columns, then their total. */
