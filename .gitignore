@@ -55,3 +55,6 @@ next-env.d.ts
 
 # server-specific manifests (domain, issuer, image), written by deploy/k3s scripts
 /deploy/k3s/site/
+
+# commit last tried by deploy/k3s/auto-deploy.sh
+/deploy/k3s/.last-deploy

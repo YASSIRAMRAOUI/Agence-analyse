@@ -88,3 +88,32 @@ patches:
       - { op: replace, path: /metadata/annotations/cert-manager.io~1cluster-issuer, value: "$ISSUER" }
 SITE
 }
+
+# Runs auto-deploy.sh every 2 minutes (systemd timer agence-deploy).
+install_auto_deploy() {
+  cat > /etc/systemd/system/agence-deploy.service <<UNIT
+[Unit]
+Description=Deploys agence-analyse when main moves on GitHub
+After=network-online.target k3s.service
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/bin/bash $(pwd)/k3s/auto-deploy.sh
+StandardOutput=append:/var/log/agence-deploy.log
+StandardError=append:/var/log/agence-deploy.log
+UNIT
+  cat > /etc/systemd/system/agence-deploy.timer <<UNIT
+[Unit]
+Description=Checks GitHub for a new version of agence-analyse every 2 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=2min
+
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now agence-deploy.timer >/dev/null 2>&1
+}

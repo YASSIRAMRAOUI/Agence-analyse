@@ -5,6 +5,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# The deployment gate: an image is only built from code that passes its checks.
+RUN npm run lint && npm test
 RUN npm run build
 
 FROM node:24-slim

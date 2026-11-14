@@ -4,7 +4,7 @@ import type { Sale, SalesData } from "@/features/sales/queries";
 import { monthProgress, WORKING_CALENDAR } from "@/features/tracking/calendar";
 import { computeTracking, type IndicatorDef, type OrderFact, type TrackingInput } from "@/features/tracking/compute";
 import { PACE_EXCEL_COLORS } from "@/features/tracking/status";
-import type { ExcelRow } from "@/lib/excel";
+import { LINE_FILLS, MUTED_COLOR, type ExcelCell, type ExcelRow } from "@/lib/excel";
 import {
   agencyBars,
   axisTicks,
@@ -375,10 +375,12 @@ describe("detail table", () => {
       ["SUD", UNKNOWN_SELLER, 1, 0, 1],
       ["Total", null, 5, 3, 8],
     ]);
-    // The lines of agencies and the total are bold, like the totals of every line.
-    expect(rows[1][0]).toEqual({ value: "NORD", bold: true });
-    expect(rows[2]).toEqual(["NORD", "SARA ALAMI", { value: 0, bold: false }, { value: 1, bold: false }, { value: 1, bold: true }]);
-    expect(rows.at(-1)![0]).toEqual({ value: "Total", bold: true });
+    // The lines of agencies and the total are bold on their tint, the totals of every line bold;
+    // on a user's line, the agency is repeated in grey.
+    expect(rows[1][0]).toEqual({ value: "NORD", bold: true, fill: LINE_FILLS.group });
+    expect(rows[1].every((cell) => (cell as ExcelCell).fill === LINE_FILLS.group)).toBe(true);
+    expect(rows[2]).toEqual([{ value: "NORD", color: MUTED_COLOR }, "SARA ALAMI", { value: 0, bold: false }, { value: 1, bold: false }, { value: 1, bold: true }]);
+    expect(rows.at(-1)![0]).toEqual({ value: "Total", bold: true, fill: LINE_FILLS.total });
     // Without the users: the agencies alone, and no column for a user.
     expect(plain(detailRows(periodViews(data, "week")[1].view, false))).toEqual([
       ["Agence", "PSP", "FTTH", "Total"],
@@ -538,7 +540,8 @@ describe("objectivesView", () => {
     // The rate is a fraction shown as a percentage, in the colour of its status as in the app.
     expect(main[1][4]).toEqual({ value: (10 * 27) / (8 * 81), bold: true, format: "0%", ...PACE_EXCEL_COLORS.critical });
     expect(main[3][4]).toMatchObject({ value: 1, ...PACE_EXCEL_COLORS.good });
-    expect(main[4][4]).not.toHaveProperty("fill");
+    // No rate, no status colour: the cell takes the tint of its agency line.
+    expect(main[4][4]).toMatchObject({ value: null, fill: LINE_FILLS.group });
     // Without the users: one line per agency and the total.
     expect(plain(objectiveRows(view, false, false)).map((row) => row.slice(0, 4))).toEqual([
       ["Agence", "PSP réalisé", "PSP objectif", "PSP TRO prévu"],

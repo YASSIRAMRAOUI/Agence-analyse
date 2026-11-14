@@ -91,7 +91,7 @@ export function DetailTable({
               <ExcelButton
                 fileName={file}
                 label="le tableau"
-                sheet={() => ({ name: period?.label ?? "Par forfait", rows: detailRows(view, withUsers) })}
+                sheet={() => ({ name: period?.label ?? "Par forfait", rows: detailRows(view, withUsers), stickyColumns: withUsers ? 2 : 1 })}
               />
             </div>
           )}

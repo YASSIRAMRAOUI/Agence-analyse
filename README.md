@@ -179,6 +179,18 @@ The domain must point to the server (DNS `A` record) before the first start.
 The database is dumped every night to `deploy/backups/` (30 days kept);
 `deploy/.env` holds the generated passwords and is never committed.
 
+### CI/CD
+
+- **CI** — `.github/workflows/ci.yml` runs typecheck, lint, tests and build on
+  every push to `main` and every pull request.
+- **CD** — on a k3s server, the `agence-deploy` systemd timer (set up by
+  `install.sh`) runs `deploy/k3s/auto-deploy.sh` every 2 minutes: when `main`
+  has moved, it backs up the database and runs `update.sh`. The image build
+  runs the lint and the tests (`Dockerfile`), so a commit that fails them is
+  never rolled out and the site keeps the previous version. Nothing connects
+  into the server: it pulls with its read-only GitHub deploy key.
+  Log: `/var/log/agence-deploy.log`; pause: `systemctl stop agence-deploy.timer`.
+
 ## Architecture
 
 | Layer | Choice |

@@ -56,7 +56,7 @@ export function ObjectivesCard({
             <ExcelButton
               fileName={`objectifs-${month.slice(0, 7)}`}
               label="les objectifs du mois"
-              sheet={() => ({ name: "Objectifs", rows: objectiveRows(view, all, withUsers) })}
+              sheet={() => ({ name: "Objectifs", rows: objectiveRows(view, all, withUsers), stickyColumns: withUsers ? 2 : 1 })}
             />
           </div>
         </div>

@@ -1,6 +1,7 @@
 /**
- * Excel workbooks (.xlsx) saved from the browser: one sheet, a bold header that
- * stays in view, real numbers, zeros in red as in the app.
+ * Excel workbooks (.xlsx) saved from the browser: one sheet, real numbers, and
+ * colours that make it read at a glance: a navy header that stays in view,
+ * every other line shaded, agency and total lines picked out, zeros in red.
  */
 
 /** A `Date` is a calendar day, taken at midnight UTC. */
@@ -23,17 +24,37 @@ export interface ExcelSheet {
   name: string;
   /** The first row is the header. */
   rows: ExcelRow[];
+  /** Leading columns that stay in view when scrolling right (the names). */
+  stickyColumns?: number;
 }
 
-const HEADER_FILL = "#F1F1EF";
+/** The navy of the logo, for the header. */
+const HEADER_FILL = "#1E2A78";
+const HEADER_TEXT = "#FFFFFF";
+/** Every other line, to follow a row across a wide table. */
+const STRIPE_FILL = "#F4F6F9";
+/** Fills hide Excel's gridlines: thin borders draw them again. */
+const BORDER_COLOR = "#D5D9E2";
 /** A count of zero, as the app shows it (--status-critical). */
 export const ZERO_COLOR = "#D03B3B";
+/** The agency repeated on each of its users' lines: there, but quiet. */
+export const MUTED_COLOR = "#6B7280";
+/** Lines that sum up others: an agency (teal of the logo, light) and the total (navy, light). */
+export const LINE_FILLS = { group: "#DDF3F2", total: "#DCE1F3" } as const;
 const MIN_WIDTH = 8;
 const MAX_WIDTH = 60;
 const DATE_FORMAT = "dd/mm/yyyy";
 
 const isCell = (cell: ExcelValue | ExcelCell): cell is ExcelCell => typeof cell === "object" && cell !== null && !(cell instanceof Date);
 const valueOf = (cell: ExcelValue | ExcelCell): ExcelValue => (isCell(cell) ? cell.value : cell);
+
+/** A line that sums up others, bold on its tint; a cell with a colour of its own (a rate's status) keeps it. */
+export function summaryLine(kind: keyof typeof LINE_FILLS, row: ExcelRow): ExcelRow {
+  return row.map((cell) => {
+    const own = isCell(cell) ? cell : { value: cell };
+    return { ...own, bold: true, fill: own.fill ?? LINE_FILLS[kind] };
+  });
+}
 
 /** A sheet name Excel accepts: 31 characters at most, none of `[ ] : * ? /` or a backslash. */
 export function sheetName(name: string): string {
@@ -54,27 +75,36 @@ export function columnWidths(rows: readonly ExcelRow[]): number[] {
   return Array.from(widths, (w) => w ?? MIN_WIDTH);
 }
 
-/** The rows as the Excel writer takes them: empty cells stay empty, numbers stay numbers, the header is bold, zeros are red. */
+/**
+ * The rows as the Excel writer takes them: numbers stay numbers, blanks stay
+ * blank, and every cell of the table gets its colours (the empty ones too, so
+ * that lines and borders run across).
+ */
 export function sheetCells(sheet: ExcelSheet) {
-  return sheet.rows.map((row, r) =>
-    row.map((cell) => {
+  const width = Math.max(0, ...sheet.rows.map((row) => row.length));
+  return sheet.rows.map((row, r) => {
+    const header = r === 0;
+    const stripe = !header && r % 2 === 0;
+    return Array.from({ length: width }, (_, c) => {
+      const cell = row[c];
       const value = valueOf(cell);
       const options = isCell(cell) ? cell : null;
-      const header = r === 0;
-      if (value == null || value === "") return header ? { value: "", type: String, backgroundColor: HEADER_FILL } : null;
-      if (value instanceof Date) return { value, type: Date, format: options?.format ?? DATE_FORMAT, ...(options?.bold && { fontWeight: "bold" as const }) };
-      const color = options?.color ?? (!header && value === 0 ? ZERO_COLOR : undefined);
-      return {
-        value,
-        type: typeof value === "number" ? Number : String,
-        ...((header || options?.bold) && { fontWeight: "bold" as const }),
-        ...(header && { backgroundColor: HEADER_FILL, wrap: true, alignVertical: "center" as const }),
-        ...(options?.format && { format: options.format }),
+      const fill = header ? HEADER_FILL : (options?.fill ?? (stripe ? STRIPE_FILL : undefined));
+      const color = header ? HEADER_TEXT : (options?.color ?? (value === 0 ? ZERO_COLOR : undefined));
+      const style = {
+        ...(fill && { backgroundColor: fill }),
         ...(color && { textColor: color }),
-        ...(options?.fill && { backgroundColor: options.fill }),
+        ...((header || options?.bold) && { fontWeight: "bold" as const }),
+        ...(header && { wrap: true, alignVertical: "center" as const }),
+        borderStyle: "thin" as const,
+        borderColor: BORDER_COLOR,
       };
-    }),
-  );
+      // A blank keeps its colours and borders, without a value.
+      if (value == null || value === "") return style;
+      if (value instanceof Date) return { value, type: Date, format: options?.format ?? DATE_FORMAT, ...style };
+      return { value, type: typeof value === "number" ? Number : String, ...(options?.format && { format: options.format }), ...style };
+    });
+  });
 }
 
 /** Saves a workbook from the browser as `<fileName>.xlsx`. */
@@ -85,5 +115,6 @@ export async function downloadExcel(fileName: string, sheet: ExcelSheet): Promis
     sheet: sheetName(sheet.name),
     columns: columnWidths(sheet.rows).map((width) => ({ width })),
     stickyRowsCount: 1,
+    ...(sheet.stickyColumns && { stickyColumnsCount: sheet.stickyColumns }),
   }).toFile(`${fileName}.xlsx`);
 }

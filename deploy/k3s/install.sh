@@ -55,6 +55,8 @@ if command -v crontab >/dev/null 2>&1; then
   chmod +x k3s/backup.sh k3s/update.sh
   (crontab -l 2>/dev/null | grep -v "agence-backup" || true; echo "30 2 * * * $(pwd)/k3s/backup.sh >> /var/log/agence-backup.log 2>&1 # agence-backup") | crontab -
 fi
+echo "== Déploiement continu : un push sur main est en ligne quelques minutes après"
+install_auto_deploy
 
 echo
 echo "Terminé. Ouvrez https://$DOMAIN (le certificat peut prendre une à deux minutes)."

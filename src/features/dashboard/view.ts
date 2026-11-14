@@ -10,7 +10,7 @@ import type { MeasureSet, TrackingReport } from "@/features/tracking/compute";
 import { leadColumns, measureOf, reportColumns, type ReportColumn } from "@/features/tracking/export";
 import { PACE_EXCEL_COLORS, paceStatus } from "@/features/tracking/status";
 import { addDays, parseIso, type DateRange } from "@/lib/dates";
-import type { ExcelRow } from "@/lib/excel";
+import { MUTED_COLOR, summaryLine, type ExcelRow } from "@/lib/excel";
 import { formatDayShort, formatWeekdayLong } from "@/lib/format";
 import { looseKey } from "@/lib/text";
 
@@ -329,17 +329,17 @@ export function detailRows(view: DetailView, withUsers = true): ExcelRow[] {
     return [
       ["Agence", ...headers],
       ...view.agencies.map((agency): ExcelRow => [agency.name, ...cells(agency, false)]),
-      [{ value: "Total", bold: true }, ...cells({ counts: view.totals, total: view.total }, true)],
+      summaryLine("total", ["Total", ...cells({ counts: view.totals, total: view.total }, true)]),
     ];
   }
   const rows: ExcelRow[] = [["Agence", "Utilisateur", ...headers]];
   for (const agency of view.agencies) {
-    rows.push([{ value: agency.name, bold: true }, null, ...cells(agency, true)]);
+    rows.push(summaryLine("group", [agency.name, null, ...cells(agency, true)]));
     for (const person of agency.people) {
-      rows.push([agency.name, person.other ? `${person.name} (autre)` : person.name, ...cells(person, false)]);
+      rows.push([{ value: agency.name, color: MUTED_COLOR }, person.other ? `${person.name} (autre)` : person.name, ...cells(person, false)]);
     }
   }
-  rows.push([{ value: "Total", bold: true }, null, ...cells({ counts: view.totals, total: view.total }, true)]);
+  rows.push(summaryLine("total", ["Total", null, ...cells({ counts: view.totals, total: view.total }, true)]));
   return rows;
 }
 
@@ -444,14 +444,14 @@ export function objectiveRows(view: ObjectivesView, all: boolean, withUsers = tr
     return [
       ["Agence", ...headers],
       ...view.agencies.map((agency): ExcelRow => [agency.name, ...cells(agency, false)]),
-      [{ value: "Total", bold: true }, ...cells(view.total, true)],
+      summaryLine("total", ["Total", ...cells(view.total, true)]),
     ];
   }
   const rows: ExcelRow[] = [["Agence", "Utilisateur", ...headers]];
   for (const agency of view.agencies) {
-    rows.push([{ value: agency.name, bold: true }, null, ...cells(agency, true)]);
-    for (const member of agency.members) rows.push([agency.name, member.name, ...cells(member, false)]);
+    rows.push(summaryLine("group", [agency.name, null, ...cells(agency, true)]));
+    for (const member of agency.members) rows.push([{ value: agency.name, color: MUTED_COLOR }, member.name, ...cells(member, false)]);
   }
-  rows.push([{ value: "Total", bold: true }, null, ...cells(view.total, true)]);
+  rows.push(summaryLine("total", ["Total", null, ...cells(view.total, true)]));
   return rows;
 }

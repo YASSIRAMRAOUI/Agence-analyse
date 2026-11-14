@@ -213,7 +213,7 @@ export function DataTable<TData>({
               fileName={exportName}
               label="le tableau"
               // Filtered and sorted like the table, every page of it.
-              sheet={() => ({ name: exportName, rows: exportRows(table.getVisibleLeafColumns(), table.getSortedRowModel().rows) })}
+              sheet={() => ({ name: exportName, rows: exportRows(table.getVisibleLeafColumns(), table.getSortedRowModel().rows), stickyColumns: 1 })}
             />
           )}
         </div>
