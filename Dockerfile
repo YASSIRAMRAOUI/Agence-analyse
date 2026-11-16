@@ -6,7 +6,9 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 # The deployment gate: an image is only built from code that passes its checks.
-RUN npm run lint && npm test
+# Two test workers: each one starts an embedded PostgreSQL, and a builder may
+# have little memory but see every CPU of a shared host.
+RUN npm run lint && npx vitest run --maxWorkers=2
 RUN npm run build
 
 FROM node:24-slim
