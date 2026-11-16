@@ -179,6 +179,24 @@ The domain must point to the server (DNS `A` record) before the first start.
 The database is dumped every night to `deploy/backups/` (30 days kept);
 `deploy/.env` holds the generated passwords and is never committed.
 
+### On a host shared with other projects
+
+`deploy/shared-host/` runs the app as the Compose project `agence-analyse`
+(its own network, CPU and memory limits on every container) behind the host's
+Caddy, which owns ports 80/443 for every project:
+
+```bash
+bash deploy/shared-host/install.sh   # generates .env, builds, starts db + app on 127.0.0.1:3100, installs the timers
+bash deploy/shared-host/restore.sh deploy/shared-host/backups/<file>.sql.gz   # replaces the data (backs up first)
+```
+
+The image is built by a builder of its own limited to 4 CPUs and 4 GB, so the
+other projects keep the rest of the host. The site itself is
+`/etc/caddy/sites/agence.caddy` (model: `agence.caddy.example`). Nothing else on
+the host is touched: no port 80/443, no firewall rule, no global Docker cleanup.
+`agence-backup.timer` dumps the database every night (30 days kept) and
+`agence-deploy.timer` deploys `main` as below.
+
 ### CI/CD
 
 - **CI** — `.github/workflows/ci.yml` runs typecheck, lint, tests and build on

@@ -1,0 +1,60 @@
+# agence-analyse on a host shared with other projects: PostgreSQL and the app,
+# no proxy. The host's Caddy serves the domain (agence.caddy) and reaches the
+# app on 127.0.0.1:${APP_PORT}. Every container has CPU and memory limits.
+# Configured by deploy/shared-host/.env (install.sh creates it; never committed).
+name: agence-analyse
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agenc
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run deploy/shared-host/install.sh first}
+      POSTGRES_DB: agenc
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agenc -d agenc"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 512M }
+        reservations: { memory: 128M }
+    logging: &logging
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+  app:
+    # Built by update.sh (limited builder), then tagged "current".
+    image: agence-analyse-app:current
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://agenc:${POSTGRES_PASSWORD}@db:5432/agenc
+      APP_TIME_ZONE: Africa/Casablanca
+    ports:
+      # Never 80/443: only the host's Caddy reaches it.
+      - "127.0.0.1:${APP_PORT:-3100}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/icon.png').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 768M }
+        reservations: { memory: 256M }
+    logging: *logging
+
+volumes:
+  pgdata:
+
+networks:
+  default:
+    name: agence-analyse

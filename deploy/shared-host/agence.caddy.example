@@ -1,0 +1,15 @@
+# Model of /etc/caddy/sites/agence.caddy, agence-analyse's only file in the
+# host's Caddy (see /etc/caddy/sites/README). Not used from here: the real file
+# is written on the server, the login's bcrypt hash in place of AUTH_HASH
+# (`caddy hash-password`). After a change: caddy validate, then a graceful reload.
+agence.yassir-amraoui.com {
+	# Until the DNS points to this server, Caddy cannot get a real certificate:
+	# keep `tls internal` for the tests (curl -k --resolve), remove it at the switch.
+	tls internal
+
+	basic_auth {
+		AUTH_USER AUTH_HASH
+	}
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3100
+}

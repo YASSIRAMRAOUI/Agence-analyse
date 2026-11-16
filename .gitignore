@@ -58,3 +58,9 @@ next-env.d.ts
 
 # commit last tried by deploy/k3s/auto-deploy.sh
 /deploy/k3s/.last-deploy
+
+# shared host (deploy/shared-host): backups and deployment state
+/deploy/shared-host/backups/
+/deploy/shared-host/.last-deploy
+/deploy/shared-host/.current-tag
+/deploy/shared-host/.previous-tag
