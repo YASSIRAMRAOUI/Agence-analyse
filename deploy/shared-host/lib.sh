@@ -34,7 +34,8 @@ release() {
   echo "$tag" > .current-tag
   local keep
   keep="current|$tag|$(cat .previous-tag 2>/dev/null || echo "")"
-  docker image ls "$IMAGE" --format '{{.Tag}}' | grep -vxE "$keep" | while read -r old; do
+  # `|| true`: no older image is not a failure.
+  { docker image ls "$IMAGE" --format '{{.Tag}}' | grep -vxE "$keep" || true; } | while read -r old; do
     docker image rm "$IMAGE:$old" >/dev/null 2>&1 || true
   done
 }
