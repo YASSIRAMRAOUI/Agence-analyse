@@ -1,15 +1,27 @@
 # Model of /etc/caddy/sites/agence.caddy, agence-analyse's only file in the
 # host's Caddy (see /etc/caddy/sites/README). Not used from here: the real file
-# is written on the server, the login's bcrypt hash in place of AUTH_HASH
-# (`caddy hash-password`). After a change: caddy validate, then a graceful reload.
+# is written on the server (root:caddy, 0640) with the login's bcrypt hash in
+# place of AUTH_HASH (`caddy hash-password`). After a change, in this order:
+#   caddy validate --config /etc/caddy/Caddyfile
+#   systemctl reload caddy        (graceful; never a restart)
 agence.yassir-amraoui.com {
-	# Until the DNS points to this server, Caddy cannot get a real certificate:
-	# keep `tls internal` for the tests (curl -k --resolve), remove it at the switch.
-	tls internal
+	# Before the DNS points to the server, Caddy cannot get a real certificate:
+	# add `tls internal` for tests (curl -k --resolve) and remove it at the switch.
 
 	basic_auth {
 		AUTH_USER AUTH_HASH
 	}
+	# Reports and workbooks are uploaded up to 20 MB (the app refuses more).
+	request_body {
+		max_size 25MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
 	encode zstd gzip
-	reverse_proxy 127.0.0.1:3100
+	reverse_proxy 127.0.0.1:8201
 }

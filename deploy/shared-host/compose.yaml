@@ -36,7 +36,7 @@ services:
       APP_TIME_ZONE: Africa/Casablanca
     ports:
       # Never 80/443: only the host's Caddy reaches it.
-      - "127.0.0.1:${APP_PORT:-3100}:3000"
+      - "127.0.0.1:${APP_PORT:-8201}:3000"
     depends_on:
       db:
         condition: service_healthy

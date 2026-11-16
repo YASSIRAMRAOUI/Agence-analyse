@@ -186,7 +186,7 @@ The database is dumped every night to `deploy/backups/` (30 days kept);
 Caddy, which owns ports 80/443 for every project:
 
 ```bash
-bash deploy/shared-host/install.sh   # generates .env, builds, starts db + app on 127.0.0.1:3100, installs the timers
+bash deploy/shared-host/install.sh   # generates .env, builds, starts db + app on 127.0.0.1:8201, installs the timers
 bash deploy/shared-host/restore.sh deploy/shared-host/backups/<file>.sql.gz   # replaces the data (backs up first)
 ```
 
