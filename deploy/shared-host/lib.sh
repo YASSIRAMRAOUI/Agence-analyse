@@ -18,8 +18,10 @@ build_image() {
   ensure_builder
   echo "== Construction de l'image $IMAGE:$tag" >&2
   docker buildx build --builder "$BUILDER" --load -t "$IMAGE:$tag" ../.. >&2
-  # Keeps the builder's cache in bounds (this builder only).
+  # Keeps the builder's cache in bounds (this builder only), and stops it until
+  # the next build: idle, it would still hold memory the other projects can use.
   docker buildx prune --builder "$BUILDER" --force --max-used-space 6gb >/dev/null 2>&1 || true
+  docker buildx stop "$BUILDER" >/dev/null 2>&1 || true
   echo "$tag"
 }
 
