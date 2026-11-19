@@ -1,10 +1,11 @@
 /**
  * Other supervisors' teams: to see what a colleague's team did. The user
- * uploads that supervisor's team file for a month (the layout of the
- * objectives workbook: PDV, « DSM », Nom & Prénom, LOGIN, then one column per
- * objective). Its people are found in the daily report by their name, and
- * their sales are counted wherever they were made, under the PDV the file
- * gives them; the report's agency names cannot be matched to the file's.
+ * uploads a team file for a month (the layout of the objectives workbook: PDV,
+ * « DSM », Nom & Prénom, LOGIN, then one column per objective). A file may hold
+ * several supervisors' teams, the user's own among them: each « DSM » is a
+ * team. Its people are found in the daily report by their name, and their
+ * sales are counted wherever they were made, under the PDV the file gives
+ * them; the report's agency names cannot be matched to the file's.
  *
  * Nothing of the file becomes an agency, a user or an objective of the app:
  * it is kept as an upload (`imports`, dataset "team") and read again whenever
@@ -13,9 +14,9 @@
 import { createHash } from "node:crypto";
 import { and, asc, between, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { imports, orders, plans, productTypes, sellerAliases, type TeamImportMeta } from "@/db/schema";
+import { imports, orders, plans, productTypes, sellerAliases, sellers as sellersTable, type TeamImportMeta } from "@/db/schema";
 import { indicatorDefs, indicatorName, indicatorOrder } from "@/features/objectives/defaults";
-import { ObjectivesFormatError, parseObjectives } from "@/features/objectives/parse";
+import { ObjectivesFormatError, parseObjectives, type ObjectiveLine } from "@/features/objectives/parse";
 import type { ObjectivesOutcome, ObjectivesPreview } from "@/features/objectives/service";
 import { getCatalog, getCoveredDaysIn, type Sale, type SalesData } from "@/features/sales/queries";
 import { aliasKey, loadSellerNames } from "@/features/sellers/identity";
@@ -28,25 +29,60 @@ import { looseKey } from "@/lib/text";
 
 export const TEAM_DATASET = "team";
 
-/** The seller each person of a team is in the daily report; null for someone it does not name yet. */
-async function findSellers(db: Db, names: readonly string[]): Promise<(number | null)[]> {
+type TeamRow = TeamImportMeta["rows"][number];
+
+const lineRow = (l: ObjectiveLine): TeamRow => ({ agency: l.agency, seller: l.seller, login: l.login, supervisor: l.supervisor, values: l.values });
+
+/** Finds the people of team files in the daily report: by alias, else by a name only one seller has. */
+async function sellerMatcher(db: Db): Promise<(names: readonly string[]) => (number | null)[]> {
   const aliasIds = new Map((await db.select({ key: sellerAliases.key, sellerId: sellerAliases.sellerId }).from(sellerAliases)).map((a) => [a.key, a.sellerId]));
   const index = await loadSellerNames(db);
-  const seen = new Set<number>();
-  return names.map((name) => {
-    const same = [...index.match(name)];
-    const id = aliasIds.get(aliasKey(name)) ?? (same.length === 1 ? same[0] : null);
-    // The same person on two lines counts once, on the first.
-    if (id == null || seen.has(id)) return null;
-    seen.add(id);
-    return id;
-  });
+  return (names) => {
+    const seen = new Set<number>();
+    return names.map((name) => {
+      const same = [...index.match(name)];
+      const id = aliasIds.get(aliasKey(name)) ?? (same.length === 1 ? same[0] : null);
+      // The same person on two lines counts once, on the first.
+      if (id == null || seen.has(id)) return null;
+      seen.add(id);
+      return id;
+    });
+  };
+}
+
+/** The teams of a file, in its order: one per « DSM » (lines without one go to the file's own name). */
+export function teamsOfRows(rows: readonly TeamRow[], fallback: string): { supervisor: string; rows: TeamRow[] }[] {
+  const teams = new Map<string, { supervisor: string; rows: TeamRow[] }>();
+  for (const row of rows) {
+    const supervisor = row.supervisor?.trim() || fallback;
+    const key = looseKey(supervisor);
+    let team = teams.get(key);
+    if (!team) teams.set(key, (team = { supervisor, rows: [] }));
+    team.rows.push(row);
+  }
+  return [...teams.values()];
+}
+
+/** The lines of an upload with their supervisor; a file uploaded before the lines kept it is read again. */
+async function uploadRows(meta: TeamImportMeta, rawContent: string): Promise<TeamRow[]> {
+  if (meta.rows.every((r) => r.supervisor !== undefined)) return meta.rows;
+  return (await parseObjectives(Buffer.from(rawContent, "base64"))).lines.map(lineRow);
+}
+
+/** The user's own team: most of its people are users of the app. */
+function isMine(rows: readonly TeamRow[], match: (names: readonly string[]) => (number | null)[], users: ReadonlySet<number>): boolean {
+  const ids = match(rows.map((r) => r.seller));
+  return ids.filter((id) => id != null && users.has(id)).length * 2 > rows.length;
+}
+
+async function userIds(db: Db): Promise<Set<number>> {
+  return new Set((await db.select({ id: sellersTable.id }).from(sellersTable).where(eq(sellersTable.isUser, true))).map((s) => s.id));
 }
 
 /**
- * Reads a team file and either previews it (`dryRun`) or keeps it as the team
- * of its supervisor for the month. The answer has the shape of an objectives
- * upload, so the same uploader shows it.
+ * Reads a team file and either previews it (`dryRun`) or keeps it for the
+ * month. The answer has the shape of an objectives upload, so the same
+ * uploader shows it.
  */
 export async function runTeamImport(
   db: Db,
@@ -62,16 +98,15 @@ export async function runTeamImport(
     throw error;
   }
   const supervisor = parsed.lines.find((l) => l.supervisor)?.supervisor ?? request.fileName?.replace(/\.xlsx$/i, "") ?? "Équipe";
-  const meta: TeamImportMeta = {
-    kind: "team",
-    supervisor,
-    columns: parsed.columns,
-    rows: parsed.lines.map((l) => ({ agency: l.agency, seller: l.seller, login: l.login, values: l.values })),
-  };
+  const meta: TeamImportMeta = { kind: "team", supervisor, columns: parsed.columns, rows: parsed.lines.map(lineRow) };
+  const teams = teamsOfRows(meta.rows, supervisor);
 
-  const found = await findSellers(db, meta.rows.map((r) => r.seller));
+  const found = (await sellerMatcher(db))(meta.rows.map((r) => r.seller));
   const missing = meta.rows.filter((_, i) => found[i] == null).map((r) => r.seller);
   const warnings = [...parsed.warnings];
+  if (teams.length > 1) {
+    warnings.push(`${teams.length} équipes dans ce fichier : ${teams.map((t) => `${t.supervisor} (${t.rows.length})`).join(", ")}.`);
+  }
   if (missing.length > 0) {
     warnings.push(
       `${missing.length} personne(s) que le rapport quotidien ne nomme pas encore : leurs ventes comptent pour 0 (${missing.join(", ")}).`,
@@ -83,7 +118,9 @@ export async function runTeamImport(
     .select({ id: imports.id, importedAt: imports.importedAt })
     .from(imports)
     .where(and(eq(imports.dataset, TEAM_DATASET), eq(imports.fileHash, fileHash)));
-  const previous = (await listTeamUploads(db)).find((u) => u.month === month && looseKey(u.supervisor) === looseKey(supervisor));
+  // The latest file of the month with one of these supervisors: its teams give way to this file's.
+  const supervisors = new Set(teams.map((t) => looseKey(t.supervisor)));
+  const previous = (await listTeams(db)).find((t) => t.month === month && supervisors.has(looseKey(t.supervisor)));
 
   const preview: ObjectivesPreview = {
     fileName: request.fileName,
@@ -93,7 +130,8 @@ export async function runTeamImport(
     rows: meta.rows.map((r) => ({ agency: r.agency, seller: r.seller, isNew: false, values: r.values })),
     ignored: 0,
     warnings,
-    replaces: previous && !duplicate ? { id: previous.id, fileName: previous.fileName, importedAt: previous.importedAt.toISOString() } : null,
+    replaces:
+      previous && !duplicate ? { id: previous.uploadId, fileName: previous.fileName, importedAt: previous.importedAt.toISOString() } : null,
     duplicateOf: duplicate ? { id: duplicate.id, importedAt: duplicate.importedAt.toISOString() } : null,
   };
   if (duplicate || dryRun) return { ok: true, committed: false, importId: duplicate?.id ?? null, preview };
@@ -117,30 +155,66 @@ export async function runTeamImport(
   return { ok: true, committed: true, importId: created.id, preview };
 }
 
-export interface TeamUpload {
-  id: number;
+export interface Team {
+  /** `<upload id>-<rank of the team in its file>`: what the URL names. */
+  key: string;
+  uploadId: number;
   supervisor: string;
   /** First day of the month. */
   month: string;
   fileName: string | null;
   importedAt: Date;
+  people: number;
+  /** Teams in the same file: deleting the file removes them all. */
+  inFile: number;
+  /** The user's own team (most of its people are users of the app). */
+  mine: boolean;
 }
 
-/** Every team upload, the most recent first. */
-export async function listTeamUploads(db: Db): Promise<TeamUpload[]> {
-  const rows = await db
-    .select({ id: imports.id, month: imports.periodStart, fileName: imports.fileName, importedAt: imports.importedAt, meta: imports.meta })
+/** Every team of every file, the most recent file first, each file's teams in its order. */
+export async function listTeams(db: Db): Promise<Team[]> {
+  const uploads = await db
+    .select({
+      id: imports.id,
+      month: imports.periodStart,
+      fileName: imports.fileName,
+      importedAt: imports.importedAt,
+      meta: imports.meta,
+      rawContent: imports.rawContent,
+    })
     .from(imports)
     .where(eq(imports.dataset, TEAM_DATASET))
     .orderBy(desc(imports.importedAt), desc(imports.id));
-  return rows.map(({ meta, ...row }) => ({ ...row, supervisor: meta && "kind" in meta && meta.kind === "team" ? meta.supervisor : (row.fileName ?? "Équipe") }));
+  if (uploads.length === 0) return [];
+  const match = await sellerMatcher(db);
+  const users = await userIds(db);
+  const teams: Team[] = [];
+  for (const upload of uploads) {
+    const meta = upload.meta && "kind" in upload.meta && upload.meta.kind === "team" ? upload.meta : null;
+    if (!meta) continue;
+    const ofFile = teamsOfRows(await uploadRows(meta, upload.rawContent), meta.supervisor);
+    ofFile.forEach((team, rank) =>
+      teams.push({
+        key: `${upload.id}-${rank}`,
+        uploadId: upload.id,
+        supervisor: team.supervisor,
+        month: upload.month,
+        fileName: upload.fileName,
+        importedAt: upload.importedAt,
+        people: team.rows.length,
+        inFile: ofFile.length,
+        mine: isMine(team.rows, match, users),
+      }),
+    );
+  }
+  return teams;
 }
 
-/** The team file in force for each supervisor and month: the latest uploaded. */
-export function teamsInForce(uploads: readonly TeamUpload[]): TeamUpload[] {
+/** The team in force for each supervisor and month: the one of the latest file. */
+export function teamsInForce(teams: readonly Team[]): Team[] {
   const seen = new Set<string>();
-  return uploads.filter((u) => {
-    const key = `${looseKey(u.supervisor)}|${u.month}`;
+  return teams.filter((t) => {
+    const key = `${looseKey(t.supervisor)}|${t.month}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -158,6 +232,7 @@ export async function deleteTeamUpload(db: Db, id: number): Promise<void> {
 export interface TeamView {
   supervisor: string;
   month: string;
+  people: number;
   /** The team's sales, its PDV standing for agencies, up to the last day with a report. */
   sales: SalesData;
   /** The month against the team's objectives. */
@@ -166,24 +241,28 @@ export interface TeamView {
   missing: string[];
 }
 
-/** What the team of an upload did in its month. */
-export async function getTeamView(db: Db, uploadId: number): Promise<TeamView | null> {
+/** What a team (`Team.key`) did in its month. */
+export async function getTeamView(db: Db, key: string): Promise<TeamView | null> {
+  const [uploadId, rank] = key.split("-").map(Number);
+  if (!Number.isInteger(uploadId) || !Number.isInteger(rank)) return null;
   const [upload] = await db
-    .select({ month: imports.periodStart, meta: imports.meta })
+    .select({ month: imports.periodStart, meta: imports.meta, rawContent: imports.rawContent })
     .from(imports)
     .where(and(eq(imports.id, uploadId), eq(imports.dataset, TEAM_DATASET)));
   const meta = upload?.meta && "kind" in upload.meta && upload.meta.kind === "team" ? upload.meta : null;
   if (!upload || !meta) return null;
+  const team = teamsOfRows(await uploadRows(meta, upload.rawContent), meta.supervisor)[rank];
+  if (!team) return null;
   const month = upload.month;
   const coveredDays = await getCoveredDaysIn(db, { from: month, to: endOfMonth(month) });
   const lastDay = coveredDays.at(-1) ?? null;
 
-  // Each PDV of the file stands for an agency; people the report does not name get an id of their own.
-  const agencyNames = [...new Set(meta.rows.map((r) => r.agency))];
+  // Each PDV of the team stands for an agency; people the report does not name get an id of their own.
+  const agencyNames = [...new Set(team.rows.map((r) => r.agency))];
   const agencies = agencyNames.map((name, i) => ({ id: -(i + 1), code: null, name }));
   const agencyOf = (name: string) => -(agencyNames.indexOf(name) + 1);
-  const found = await findSellers(db, meta.rows.map((r) => r.seller));
-  const people = meta.rows.map((r, i) => ({ ...r, id: found[i] ?? -(1000 + i), agencyId: agencyOf(r.agency) }));
+  const found = (await sellerMatcher(db))(team.rows.map((r) => r.seller));
+  const people = team.rows.map((r, i) => ({ ...r, id: found[i] ?? -(1000 + i), agencyId: agencyOf(r.agency) }));
   const agencyOfSeller = new Map(people.map((p) => [p.id, p.agencyId]));
   const sellerIds = found.filter((id): id is number => id != null);
 
@@ -240,8 +319,9 @@ export async function getTeamView(db: Db, uploadId: number): Promise<TeamView | 
   });
 
   return {
-    supervisor: meta.supervisor,
+    supervisor: team.supervisor,
     month,
+    people: team.rows.length,
     sales: {
       range: { from: month, to: lastDay ?? month },
       agencies,
@@ -256,9 +336,4 @@ export async function getTeamView(db: Db, uploadId: number): Promise<TeamView | 
     report,
     missing: people.filter((_, i) => found[i] == null).map((p) => p.seller),
   };
-}
-
-/** Months a supervisor has a team file for, the most recent first. */
-export function teamMonths(uploads: readonly TeamUpload[], supervisor: string): string[] {
-  return [...new Set(uploads.filter((u) => looseKey(u.supervisor) === looseKey(supervisor)).map((u) => u.month))].sort().reverse();
 }

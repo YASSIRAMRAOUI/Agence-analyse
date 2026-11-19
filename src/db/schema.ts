@@ -68,11 +68,15 @@ export interface ObjectivesImportMeta {
 /** The team file of another supervisor, kept to show what his team did (see src/features/teams). */
 export interface TeamImportMeta {
   kind: "team";
-  /** « DSM » of the file, or the file name when the sheet has none. */
+  /** « DSM » of the file's first line, or the file name when the sheet has none: the team of lines without a DSM. */
   supervisor: string;
   /** Headers of the objective columns, as written in the file. */
   columns: string[];
-  rows: { agency: string; seller: string; login: string | null; values: (number | null)[] }[];
+  /**
+   * One per person; `supervisor` is the line's « DSM » (a file may hold several
+   * teams). Absent from files uploaded before it was kept: those are read again.
+   */
+  rows: { agency: string; seller: string; login: string | null; supervisor?: string | null; values: (number | null)[] }[];
 }
 
 /** One uploaded file. Raw content is kept so data can be re-parsed later (base64 for a workbook). */

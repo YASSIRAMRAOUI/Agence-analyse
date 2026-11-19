@@ -19,8 +19,12 @@ Agency activity analytics built on daily Salesforce report exports (see README.m
   fixture in `tests/fixtures/` and the generators in `tests/helpers/`
   (`firefox-text.ts` for reports, `xlsx.ts` for workbooks).
 - The tabs are the ones the user asked for and nothing more: Tableau de bord,
-  Agences, Utilisateurs, Forfaits, and under « Données » Objectifs and Rapport
-  quotidien. Keep the UI minimal; no settings screens (defaults live in code).
+  Agences, Utilisateurs, Forfaits, Autres équipes, Comparaison, and under
+  « Données » Objectifs and Rapport quotidien. Keep the UI minimal; no settings
+  screens (defaults live in code).
+- Autres équipes and Comparaison read the teams file of the month (objectives
+  layout, one « DSM » per supervisor): each DSM is a team, the user's own is
+  the one whose people are mostly users of the app (`src/features/teams`).
 - Every figure is restricted to the followed agencies (`agencies.isActive`,
   "mes agences"); reports keep all agencies. A sale is defined once
   (`isSale` in `src/features/tracking/rules.ts` + an offer known to the

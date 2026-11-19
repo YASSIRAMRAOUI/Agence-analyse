@@ -20,10 +20,10 @@ import {
 import { ObjectivesUploader } from "@/features/objectives/components/objectives-uploader";
 import { summarize, withoutTypes } from "@/features/sales/pivot";
 import { TeamPicker } from "@/features/teams/components/team-picker";
-import { getTeamView, listTeamUploads, teamsInForce } from "@/features/teams/service";
+import { getTeamView, listTeams, teamsInForce } from "@/features/teams/service";
 import { DASH } from "@/features/tracking/display";
 import { formatNumber } from "@/lib/format";
-import { intParam, monthParam } from "@/lib/search-params";
+import { monthParam, param } from "@/lib/search-params";
 
 const TITLE = "Autres équipes";
 
@@ -42,8 +42,9 @@ export default function TeamsPage({ searchParams }: PageProps<"/equipes">) {
 async function Teams({ searchParams }: Pick<PageProps<"/equipes">, "searchParams">) {
   const params = await searchParams;
   const db = await getRequestDb();
-  const teams = teamsInForce(await listTeamUploads(db));
-  const uploader = <ObjectivesUploader endpoint="/api/equipes" page="/equipes" title="Importer le fichier d'une équipe" />;
+  // The user's own team is the dashboard's; this tab shows the others.
+  const teams = teamsInForce(await listTeams(db)).filter((t) => !t.mine);
+  const uploader = <ObjectivesUploader endpoint="/api/equipes" page="/equipes" title="Importer le fichier des équipes" />;
   const header = (actions?: React.ReactNode) => (
     <PageHeader title={TITLE} description="Ce qu'a fait l'équipe d'un autre superviseur, d'après le rapport quotidien." actions={actions} />
   );
@@ -53,17 +54,17 @@ async function Teams({ searchParams }: Pick<PageProps<"/equipes">, "searchParams
       <>
         {header()}
         {uploader}
-        <EmptyState icon={UsersRound} title="Aucune équipe" description="Importez le fichier d'équipe d'un superviseur (même format que les objectifs)." />
+        <EmptyState icon={UsersRound} title="Aucune équipe" description="Importez le fichier des équipes (même format que les objectifs, une colonne DSM par superviseur)." />
       </>
     );
   }
 
-  // The team asked for; else the latest file of the month asked for (just uploaded); else the latest file.
-  const requested = intParam(params, "equipe");
+  // The team asked for; else the first team of the month asked for (a file just uploaded); else the latest.
+  const requested = param(params, "equipe");
   const month = monthParam(params);
-  const team = teams.find((t) => t.id === requested) ?? teams.find((t) => t.month === month) ?? teams[0];
-  const view = await getTeamView(db, team.id);
-  const picker = <TeamPicker teams={teams} value={team.id} params={params} />;
+  const team = teams.find((t) => t.key === requested) ?? teams.find((t) => t.month === month) ?? teams[0];
+  const view = await getTeamView(db, team.key);
+  const picker = <TeamPicker teams={teams} value={team.key} params={params} />;
   if (!view) return header(picker);
 
   const data = withoutTypes(view.sales, sideOfferIds(view.sales.types));
