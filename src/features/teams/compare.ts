@@ -6,7 +6,8 @@
 import type { ObjectiveCell, ObjectivesView } from "@/features/dashboard/view";
 import { summarize } from "@/features/sales/pivot";
 import type { SalesData } from "@/features/sales/queries";
-import type { ExcelRow } from "@/lib/excel";
+import { PACE_EXCEL_COLORS, paceStatus } from "@/features/tracking/status";
+import { MUTED_COLOR, summaryLine, type ExcelCell, type ExcelRow } from "@/lib/excel";
 
 export interface ComparedTeam {
   key: string;
@@ -102,27 +103,66 @@ function objectivesOf(teams: readonly ComparedTeam[]): Comparison["objectives"] 
 
 const teamName = (line: { name: string; mine: boolean }) => (line.mine ? `${line.name} (moi)` : line.name);
 
-/** The sales comparison as a sheet: one line per team, its figures and, for the others, the gap with the user's team. */
+/** The highest of a column in green, the lowest in red, as on screen. */
+const STANDING_COLORS = { high: PACE_EXCEL_COLORS.good, low: PACE_EXCEL_COLORS.critical } as const;
+
+/** The user's line on the tint of a summary line, so that it stands out among the others. */
+const ownLine = (mine: boolean, row: ExcelRow): ExcelRow => (mine ? summaryLine("group", row) : row);
+
+/**
+ * The sales comparison as a sheet, coloured like the table on screen: one line
+ * per team (the user's tinted), the highest of each column in green and the
+ * lowest in red, then the gaps with the user's team, in grey.
+ */
 export function comparisonRows(comparison: Comparison): ExcelRow[] {
   const withGaps = comparison.lines.some((l) => l.versusMine.some((v) => v != null));
+  const perPerson = comparison.columns.length - 1;
+  // Sales per person keep one decimal.
+  const number = (value: number, c: number) => (c === perPerson ? Math.round(value * 10) / 10 : value);
+  const format = (c: number) => (c === perPerson ? { format: "0.0" } : {});
   return [
     ["Équipe", "Personnes", ...comparison.columns.map((c) => c.label), ...(withGaps ? comparison.columns.map((c) => `Écart ${c.label}`) : [])],
-    ...comparison.lines.map((line): ExcelRow => [
-      teamName(line),
-      line.people,
-      ...line.values.map((v, c) => (v == null ? null : c === line.values.length - 1 ? Math.round(v * 10) / 10 : v)),
-      ...(withGaps ? line.versusMine.map((v, c) => (v == null ? null : c === line.values.length - 1 ? Math.round(v * 10) / 10 : v)) : []),
-    ]),
+    ...comparison.lines.map((line) =>
+      ownLine(line.mine, [
+        teamName(line),
+        line.people,
+        ...line.values.map((v, c): ExcelCell => {
+          const standing = line.standings[c];
+          return { value: v == null ? null : number(v, c), ...format(c), ...(standing && { ...STANDING_COLORS[standing], bold: true }) };
+        }),
+        // A gap is information, not a verdict: grey, even at zero, and signed as on screen (+22, -1.5).
+        ...(withGaps
+          ? line.versusMine.map((v, c): ExcelCell => ({
+              value: v == null ? null : number(v, c),
+              format: c === perPerson ? "+0.0;-0.0;0" : "+0;-0;0",
+              color: MUTED_COLOR,
+            }))
+          : []),
+      ]),
+    ),
   ];
 }
 
-/** The objectives comparison as a sheet: for each objective, sales, objective and projected rate. */
+/**
+ * The objectives comparison as a sheet: for each objective, sales, objective
+ * and projected rate, the rate in the colour of its status as in the app.
+ */
 export function comparisonObjectiveRows(objectives: NonNullable<Comparison["objectives"]>): ExcelRow[] {
+  const rateColors = (rate: number | null) => {
+    const status = paceStatus(rate);
+    return status ? PACE_EXCEL_COLORS[status] : {};
+  };
   return [
     ["Équipe", ...objectives.columns.flatMap((name) => [`${name} réalisé`, `${name} objectif`, `${name} TRO prévu`])],
-    ...objectives.lines.map((line): ExcelRow => [
-      teamName(line),
-      ...line.cells.flatMap((cell) => [cell?.realised, cell?.objective == null ? null : Math.round(cell.objective * 100) / 100, { value: cell?.projectedRate, format: "0%" }]),
-    ]),
+    ...objectives.lines.map((line) =>
+      ownLine(line.mine, [
+        teamName(line),
+        ...line.cells.flatMap((cell): ExcelCell[] => [
+          { value: cell?.realised },
+          { value: cell?.objective == null ? null : Math.round(cell.objective * 100) / 100 },
+          { value: cell?.projectedRate, format: "0%", ...rateColors(cell?.projectedRate ?? null) },
+        ]),
+      ]),
+    ),
   ];
 }

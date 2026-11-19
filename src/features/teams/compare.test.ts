@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ObjectivesView } from "@/features/dashboard/view";
 import type { Sale, SalesData } from "@/features/sales/queries";
+import { PACE_EXCEL_COLORS } from "@/features/tracking/status";
+import { LINE_FILLS, MUTED_COLOR, type ExcelCell, type ExcelRow } from "@/lib/excel";
 import { compareTeams, comparisonObjectiveRows, comparisonRows, type ComparedTeam } from "./compare";
 
 const [PSP49, IDAR] = [-1, 3];
@@ -100,11 +102,29 @@ describe("compareTeams", () => {
     expect(compareTeams([team("c", "C", false, 1, {})]).objectives).toBeNull();
   });
 
-  it("exports both tables as sheets", () => {
+  it("exports both tables as sheets, coloured like the screen", () => {
     const rows = comparisonRows(comparison);
+    const values = (row: ExcelRow) => row.map((cell) => (typeof cell === "object" && cell !== null && !(cell instanceof Date) ? cell.value : cell));
     expect(rows[0]).toEqual(["Équipe", "Personnes", "PSP49", "IDAR", "Total", "Par personne", "Écart PSP49", "Écart IDAR", "Écart Total", "Écart Par personne"]);
-    expect(rows[1]).toEqual(["MOI (moi)", 4, 8, 2, 10, 2.5, null, null, null, null]);
-    expect(rows[2]).toEqual(["KARIM SUP", 5, 12, 0, 12, 2.4, 4, -2, 2, -0.1]);
-    expect(comparisonObjectiveRows(comparison.objectives!)[1]).toEqual(["MOI (moi)", 10, 40, { value: 1.05, format: "0%" }]);
+    expect(values(rows[1])).toEqual(["MOI (moi)", 4, 8, 2, 10, 2.5, null, null, null, null]);
+    expect(values(rows[2])).toEqual(["KARIM SUP", 5, 12, 0, 12, 2.4, 4, -2, 2, -0.1]);
+    // The user's line on the tint of a summary line; the highest of a column in green, the lowest in red.
+    expect(rows[1].every((cell) => (cell as ExcelCell).fill != null)).toBe(true);
+    expect(rows[1][0]).toMatchObject({ fill: LINE_FILLS.group, bold: true });
+    expect(rows[2][2]).toMatchObject({ value: 12, ...PACE_EXCEL_COLORS.good, bold: true });
+    expect(rows[2][3]).toMatchObject({ value: 0, ...PACE_EXCEL_COLORS.critical, bold: true });
+    expect(rows[2][5]).toMatchObject({ value: 2.4, format: "0.0", ...PACE_EXCEL_COLORS.critical });
+    // A gap is grey, even at zero; a team neither highest nor lowest has no colour.
+    expect(rows[3][7]).toEqual({ value: 0, format: "+0;-0;0", color: MUTED_COLOR });
+    expect(rows[2][9]).toMatchObject({ value: -0.1, format: "+0.0;-0.0;0" });
+    expect(rows[2][4 + 4]).toMatchObject({ value: 2, color: MUTED_COLOR });
+    expect(compareTeams([team("a", "A", true, 1, { [PSP49]: 1 }), team("b", "B", false, 1, { [PSP49]: 1 })]).lines[1].standings[0]).toBeNull();
+
+    const objectiveRows = comparisonObjectiveRows(comparison.objectives!);
+    expect(values(objectiveRows[1])).toEqual(["MOI (moi)", 10, 40, 1.05]);
+    // The projected rate in the colour of its status, as in the app.
+    expect(objectiveRows[1][3]).toMatchObject({ format: "0%", ...PACE_EXCEL_COLORS.good });
+    expect(objectiveRows[2][3]).toMatchObject({ value: 0.7, ...PACE_EXCEL_COLORS.serious });
+    expect(objectiveRows[3][3]).not.toHaveProperty("fill");
   });
 });
